@@ -1,0 +1,704 @@
+
+import base64
+import html
+import streamlit as st
+
+from game.character_manager import load_characters, get_character_image
+from game.question_manager import load_questions
+
+from services.room_manager import (
+    create_room,
+    join_room,
+    get_player_room
+)
+
+from services.multiplayer import (
+    set_player_ready,
+    get_match_state,
+    ask_question,
+    answer_question,
+    make_guess
+)
+
+
+st.set_page_config(
+    page_title="Online Multiplayer | FACE OFF!",
+    page_icon="🎭",
+    layout="wide"
+)
+
+SESSION_KEY = "faceoff_online_session"
+
+characters = load_characters()
+questions = load_questions()
+
+
+# --------------------------------------------------
+# CHARACTER IMAGE HELPERS
+# --------------------------------------------------
+
+def get_character_image_html(character, eliminated=False):
+    """Build a portrait card using the actual character image filename."""
+
+    image_path = get_character_image(character)
+    image_bytes = image_path.read_bytes()
+    image_base64 = base64.b64encode(image_bytes).decode("utf-8")
+
+    safe_name = html.escape(character["name"])
+
+    cross_html = ""
+
+    if eliminated:
+        cross_html = """
+        <div style="
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.22);
+            border-radius: 10px;
+            pointer-events: none;
+        ">
+            <span style="
+                color: #ff3030;
+                font-size: 90px;
+                line-height: 1;
+                font-weight: 900;
+                text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+            ">✕</span>
+        </div>
+        """
+
+    return f"""
+    <div style="
+        position: relative;
+        overflow: hidden;
+        border: 1px solid rgba(128, 128, 128, 0.35);
+        border-radius: 14px;
+        padding: 9px;
+        margin-bottom: 10px;
+        background: var(--secondary-background-color);
+        text-align: center;
+    ">
+        <div style="position: relative;">
+            <img
+                src="data:image/svg+xml;base64,{image_base64}"
+                alt="{safe_name}"
+                style="
+                    width: 100%;
+                    display: block;
+                    border-radius: 10px;
+                "
+            >
+            {cross_html}
+        </div>
+
+        <div style="
+            color: var(--text-color);
+            font-size: 15px;
+            font-weight: 650;
+            padding: 9px 2px 3px 2px;
+            overflow-wrap: anywhere;
+        ">{safe_name}</div>
+    </div>
+    """
+
+
+def render_character_preview(character):
+    st.html(get_character_image_html(character))
+
+
+def render_character_board(all_characters, candidates):
+    candidate_ids = {
+        character["id"] for character in candidates
+    }
+
+    columns = st.columns(5)
+
+    for index, character in enumerate(all_characters):
+        eliminated = character["id"] not in candidate_ids
+
+        with columns[index % 5]:
+            st.html(
+                get_character_image_html(character, eliminated)
+            )
+
+
+# --------------------------------------------------
+# SESSION HELPERS
+# --------------------------------------------------
+
+def save_room_session(room_details):
+    st.session_state[SESSION_KEY] = {
+        "room_code": room_details["room_code"],
+        "token": room_details["token"],
+        "player_id": room_details["player_id"],
+        "player_name": room_details["player_name"],
+        "is_host": room_details["is_host"]
+    }
+
+
+def clear_room_session():
+    if SESSION_KEY in st.session_state:
+        del st.session_state[SESSION_KEY]
+
+
+def show_player_list(players):
+    for player in players:
+        ready_text = (
+            "Ready" if player.get("is_ready") else "Not ready"
+        )
+
+        host_text = " — Host" if player.get("is_host") else ""
+
+        st.write(
+            f"**{player['player_name']}**{host_text} — {ready_text}"
+        )
+
+
+# --------------------------------------------------
+# PAGE HEADER
+# --------------------------------------------------
+
+st.title("🌐 FACE OFF! — Online Multiplayer")
+st.write(
+    "Create a room or join a friend's room to play on separate devices."
+)
+st.divider()
+
+
+# --------------------------------------------------
+# CREATE / JOIN ROOM
+# --------------------------------------------------
+
+if SESSION_KEY not in st.session_state:
+
+    create_tab, join_tab = st.tabs(
+        ["Create a Room", "Join a Room"]
+    )
+
+    with create_tab:
+
+        st.subheader("Create a New Room")
+
+        with st.form("create_room_form"):
+
+            host_name = st.text_input(
+                "Your Name",
+                max_chars=40,
+                placeholder="Enter your name"
+            )
+
+            create_submitted = st.form_submit_button(
+                "Create Room",
+                type="primary",
+                use_container_width=True
+            )
+
+        if create_submitted:
+
+            if not host_name.strip():
+                st.error("Please enter your name.")
+
+            else:
+                try:
+                    room_details = create_room(host_name)
+                    save_room_session(room_details)
+                    st.success("Room created successfully!")
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Could not create room: {error}")
+
+    with join_tab:
+
+        st.subheader("Join an Existing Room")
+
+        with st.form("join_room_form"):
+
+            guest_name = st.text_input(
+                "Your Name",
+                max_chars=40,
+                placeholder="Enter your name"
+            )
+
+            room_code_input = st.text_input(
+                "Room Code",
+                max_chars=6,
+                placeholder="Enter the 6-character room code"
+            )
+
+            join_submitted = st.form_submit_button(
+                "Join Room",
+                type="primary",
+                use_container_width=True
+            )
+
+        if join_submitted:
+
+            if not guest_name.strip():
+                st.error("Please enter your name.")
+
+            elif not room_code_input.strip():
+                st.error("Please enter the room code.")
+
+            else:
+                try:
+                    room_details = join_room(
+                        room_code_input,
+                        guest_name
+                    )
+
+                    save_room_session(room_details)
+                    st.success("You joined the room!")
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Could not join room: {error}")
+
+    st.stop()
+
+
+# --------------------------------------------------
+# ROOM DETAILS
+# --------------------------------------------------
+
+session = st.session_state[SESSION_KEY]
+
+room_code = session["room_code"]
+
+st.subheader("Your Online Room")
+
+room_col1, room_col2 = st.columns([2, 1])
+
+with room_col1:
+    st.markdown("**Room Code**")
+    st.code(room_code)
+
+with room_col2:
+    st.markdown("**Your Name**")
+    st.write(session["player_name"])
+
+refresh_col, leave_col = st.columns(2)
+
+with refresh_col:
+    if st.button(
+        "🔄 Refresh Now",
+        use_container_width=True
+    ):
+        st.rerun()
+
+with leave_col:
+    if st.button(
+        "Leave This Room",
+        use_container_width=True
+    ):
+        clear_room_session()
+        st.rerun()
+
+
+# --------------------------------------------------
+# AUTOMATIC REFRESH CONTROL
+# --------------------------------------------------
+
+auto_refresh = st.toggle(
+    "Automatically refresh room and game",
+    value=True,
+    key="online_auto_refresh"
+)
+
+if auto_refresh:
+    st.caption(
+        "Room and game information updates approximately every 10 seconds."
+    )
+else:
+    st.caption(
+        "Automatic updates are paused. Click Refresh Now to get the latest state."
+    )
+
+
+# --------------------------------------------------
+# ROOM AND GAME DISPLAY
+# --------------------------------------------------
+
+@st.fragment(run_every="10s" if auto_refresh else None)
+def render_room_content():
+
+    player_token = st.session_state[SESSION_KEY]["token"]
+
+    # ----------------------------------------------
+    # GET ROOM INFORMATION
+    # ----------------------------------------------
+
+    try:
+        room_data = get_player_room(
+            room_code,
+            player_token
+        )
+
+    except Exception as error:
+        st.error(f"Could not load room information: {error}")
+        return
+
+    if room_data is None:
+        st.error(
+            "This room could not be found, or your room access token is invalid."
+        )
+
+        if st.button("Return to Room Menu"):
+            clear_room_session()
+            st.rerun()
+
+        return
+
+    room = room_data["room"]
+    current_player = room_data["current_player"]
+    players = room_data["players"]
+
+    # ----------------------------------------------
+    # WAITING ROOM
+    # ----------------------------------------------
+
+    if room["status"] == "waiting":
+
+        st.subheader("⏳ Waiting Room")
+
+        st.write("Players in this room:")
+        show_player_list(players)
+
+        st.divider()
+
+        if len(players) < 2:
+            st.info(
+                "Waiting for the second player. "
+                "Share the room code with your friend."
+            )
+
+        if not current_player.get("is_ready", False):
+
+            st.subheader("Choose Your Secret Character")
+
+            st.write(
+                "Select the character your opponent must identify. "
+                "Keep your selection secret."
+            )
+
+            selected_character_name = st.selectbox(
+                "Select your character",
+                [character["name"] for character in characters],
+                key="online_secret_character"
+            )
+
+            selected_character = next(
+                character for character in characters
+                if character["name"] == selected_character_name
+            )
+
+            preview_col, description_col = st.columns([1, 2])
+
+            with preview_col:
+                render_character_preview(selected_character)
+
+            with description_col:
+                st.markdown("### Your secret character")
+                st.write(selected_character["description"])
+
+                st.warning(
+                    "Do not tell the other player which character you selected."
+                )
+
+            if st.button(
+                "I'm Ready",
+                type="primary",
+                use_container_width=True
+            ):
+
+                try:
+                    set_player_ready(
+                        room_code,
+                        player_token,
+                        selected_character["id"]
+                    )
+
+                    st.success("You are ready!")
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Could not mark you ready: {error}")
+
+        else:
+
+            st.success("You are ready!")
+
+            st.info(
+                "Your secret character has been saved. "
+                "Waiting for the other player to get ready."
+            )
+
+        return
+
+    # ----------------------------------------------
+    # LOAD MATCH STATE
+    # ----------------------------------------------
+
+    try:
+        match = get_match_state(
+            room_code,
+            player_token
+        )
+
+    except Exception as error:
+        st.error(f"Could not load match: {error}")
+        return
+
+    match_room = match["room"]
+    match_players = match["players"]
+    match_current_player = match["current_player"]
+
+    current_player_id = match_current_player["id"]
+
+    candidate_characters = match["candidate_characters"]
+    pending_question = match["pending_question"]
+
+    your_turn = match["your_turn"]
+    turn_number = match["turn_number"]
+
+    # ----------------------------------------------
+    # MATCH HEADER
+    # ----------------------------------------------
+
+    st.subheader("🎮 Match in Progress")
+
+    player_names = [
+        player["player_name"] for player in match_players
+    ]
+
+    if len(player_names) == 2:
+        st.write(
+            f"**{player_names[0]}**  vs  **{player_names[1]}**"
+        )
+
+    status_col1, status_col2 = st.columns(2)
+
+    with status_col1:
+        st.metric("Turn", turn_number)
+
+    with status_col2:
+        st.metric(
+            "Your remaining candidates",
+            len(candidate_characters)
+        )
+
+    st.divider()
+
+    # ----------------------------------------------
+    # MATCH COMPLETED
+    # ----------------------------------------------
+
+    if match_room["status"] == "completed":
+
+        st.subheader("🏁 Match Completed")
+
+        winner_id = match_room.get("winner_player_id")
+
+        if winner_id == current_player_id:
+            st.success("Congratulations! You won the match!")
+        else:
+            st.error("Your opponent won this match.")
+
+        winner_name = next(
+            (
+                player["player_name"]
+                for player in match_players
+                if player["id"] == winner_id
+            ),
+            "Unknown"
+        )
+
+        st.write(f"**Winner:** {winner_name}")
+
+        st.subheader("Your Final Character Board")
+
+        render_character_board(
+            characters,
+            candidate_characters
+        )
+
+        return
+
+    # ----------------------------------------------
+    # QUESTION ANSWERING / ASKING
+    # ----------------------------------------------
+
+    if pending_question is not None:
+
+        question_text = pending_question["question_text"]
+        answerer_id = pending_question["answerer"]
+        asker_id = pending_question["asked_by"]
+
+        if answerer_id == current_player_id:
+
+            st.subheader("❓ Your Opponent Asked a Question")
+
+            st.info(f"**Question:** {question_text}")
+
+            answer_choice = st.radio(
+                "Choose your answer:",
+                ["Yes", "No"],
+                horizontal=True,
+                key="online_question_answer"
+            )
+
+            if st.button(
+                "Submit Answer",
+                type="primary",
+                use_container_width=True
+            ):
+
+                try:
+                    answer_question(
+                        room_code,
+                        player_token,
+                        answer_choice == "Yes"
+                    )
+
+                    st.success("Your answer was submitted.")
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Could not submit answer: {error}")
+
+        elif asker_id == current_player_id:
+
+            st.info(f"You asked: **{question_text}**")
+
+            st.warning(
+                "Waiting for your opponent to answer. "
+                "The page will check for their response automatically."
+            )
+
+        else:
+            st.info("A question is waiting for an answer.")
+
+    elif your_turn:
+
+        st.subheader("Your Turn")
+
+        st.markdown("### Ask a Yes/No Question")
+
+        selected_question = st.selectbox(
+            "Choose a question",
+            questions,
+            format_func=lambda question: question["question"],
+            key="online_question_select"
+        )
+
+        if st.button(
+            "Ask Opponent",
+            type="primary",
+            use_container_width=True
+        ):
+
+            try:
+                ask_question(
+                    room_code,
+                    player_token,
+                    selected_question["id"]
+                )
+
+                st.success("Your question was sent.")
+                st.rerun()
+
+            except Exception as error:
+                st.error(f"Could not ask that question: {error}")
+
+        st.divider()
+
+        st.markdown("### Make Your Guess")
+
+        if candidate_characters:
+
+            candidate_names = [
+                character["name"]
+                for character in candidate_characters
+            ]
+
+            guessed_name = st.selectbox(
+                "Who is your opponent's secret character?",
+                candidate_names,
+                key="online_guess_select"
+            )
+
+            guessed_character = next(
+                character for character in candidate_characters
+                if character["name"] == guessed_name
+            )
+
+            if st.button(
+                "Submit Final Guess",
+                type="primary",
+                use_container_width=True
+            ):
+
+                try:
+                    make_guess(
+                        room_code,
+                        player_token,
+                        guessed_character["id"]
+                    )
+
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Could not submit your guess: {error}")
+
+        else:
+            st.warning("There are no remaining candidates.")
+
+    else:
+
+        st.info(
+            "It is your opponent's turn. "
+            "The page will check for their next move automatically."
+        )
+
+    # ----------------------------------------------
+    # CHARACTER BOARD - BELOW THE ACTIONS
+    # ----------------------------------------------
+
+    st.divider()
+
+    st.subheader("Your Character Board")
+
+    st.caption(
+        "Red crosses show eliminated characters. "
+        "The remaining characters are your possible guesses."
+    )
+
+    render_character_board(
+        characters,
+        candidate_characters
+    )
+
+    # ----------------------------------------------
+    # LATEST ACTIVITY
+    # ----------------------------------------------
+
+    if match.get("last_action"):
+
+        st.divider()
+
+        with st.expander("Latest Game Activity", expanded=True):
+            st.write(match["last_action"])
+
+    with st.expander("Player Information"):
+
+        for player in match_players:
+            st.write(
+                f"**{player['player_name']}**"
+                + (" — Host" if player.get("is_host") else "")
+            )
+
+
+render_room_content()

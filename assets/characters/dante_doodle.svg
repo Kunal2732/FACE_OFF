@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+        width="320" height="360" viewBox="0 0 320 360"
+        role="img" aria-label="Dante Doodle">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#FCE7D6"/>
+          <stop offset="100%" stop-color="#FFFFFF"/>
+        </linearGradient>
+      </defs>
+      <rect width="320" height="360" rx="28" fill="url(#bg)"/>
+      <circle cx="160" cy="160" r="133" fill="#FFFFFF" opacity="0.28"/>
+      
+    <path d="M75 345 Q77 269 160 264 Q243 269 245 345 Z"
+          fill="#527FA8"/>
+    <path d="M137 245 L137 285 L183 285 L183 245"
+          fill="#E9A6A6"/>
+    <ellipse cx="160" cy="164" rx="75" ry="91"
+             fill="#E9A6A6" stroke="#805C55" stroke-width="2"/>
+    
+      
+      
+        <path d="M82 143
+                 C48 100 77 54 111 73
+                 C119 35 166 42 174 73
+                 C218 47 242 99 215 133
+                 L210 168 L91 168 Z"
+              fill="#6D4778"/>
+        
+      
+      
+        <path d="M85 154 Q85 55 160 55 Q235 55 235 154"
+              fill="none" stroke="#424A5A" stroke-width="12"/>
+        <rect x="75" y="140" width="24" height="54" rx="9"
+              fill="#596B8A"/>
+        <rect x="221" y="140" width="24" height="54" rx="9"
+              fill="#596B8A"/>
+        
+      
+    <ellipse cx="130" cy="158" rx="6" ry="8" fill="#30283B"/>
+    <ellipse cx="190" cy="158" rx="6" ry="8" fill="#30283B"/>
+    <path d="M116 143 Q130 135 144 143" fill="none"
+          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
+    <path d="M176 143 Q190 135 204 143" fill="none"
+          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
+    <path d="M145 207 Q160 218 175 207" fill="none"
+          stroke="#9B5555" stroke-width="4" stroke-linecap="round"/>
+    
+      
+      
+      
+        <path d="M119 211 Q160 251 201 211
+                 Q194 260 160 263 Q126 260 119 211 Z"
+              fill="#6D4778"/>
+        <path d="M145 229 Q160 237 175 229"
+              fill="none" stroke="#E6B68D" stroke-width="3"/>
+        
+      
+      
+      
+      
+      
+    </svg>

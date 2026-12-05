@@ -1,0 +1,20 @@
+
+{
+  "questions": [
+    {"id":1,"trait":"glasses","question":"Does your character wear glasses or a monocle?","category":"Face"},
+    {"id":2,"trait":"facial_hair","question":"Does your character have a beard or mustache?","category":"Face"},
+    {"id":3,"trait":"hat","question":"Is your character wearing a hat or cap?","category":"Headwear"},
+    {"id":4,"trait":"curly_hair","question":"Does your character have curly or wavy hair?","category":"Hair"},
+    {"id":5,"trait":"long_hair","question":"Does your character have long hair?","category":"Hair"},
+    {"id":6,"trait":"earrings","question":"Does your character wear earrings?","category":"Accessories"},
+    {"id":7,"trait":"freckles","question":"Does your character have freckles?","category":"Face"},
+    {"id":8,"trait":"spiky_hair","question":"Does your character have spiky hair or a mohawk?","category":"Hair"},
+    {"id":9,"trait":"hair_accessory","question":"Does your character have a hair accessory?","category":"Accessories"},
+    {"id":10,"trait":"sunglasses","question":"Does your character wear sunglasses?","category":"Accessories"},
+    {"id":11,"trait":"ponytail_or_braid","question":"Does your character have a ponytail, bun or braid?","category":"Hair"},
+    {"id":12,"trait":"bow_tie","question":"Does your character wear a bow tie?","category":"Clothing"},
+    {"id":13,"trait":"headphones","question":"Does your character wear headphones?","category":"Accessories"},
+    {"id":14,"trait":"eye_patch","question":"Does your character wear an eye patch?","category":"Accessories"},
+    {"id":15,"trait":"dimples","question":"Does your character have dimples?","category":"Face"}
+  ]
+}
