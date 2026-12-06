@@ -17,9 +17,14 @@ from services.multiplayer import (
     get_match_state,
     ask_question,
     answer_question,
-    make_guess
+    make_guess,
+    leave_room
 )
 
+
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
 
 st.set_page_config(
     page_title="Online Multiplayer | FACE OFF!",
@@ -38,6 +43,7 @@ questions = load_questions()
 # --------------------------------------------------
 
 def get_character_image_html(character, eliminated=False):
+
     image_path = get_character_image(character)
     image_bytes = image_path.read_bytes()
     image_base64 = base64.b64encode(image_bytes).decode("utf-8")
@@ -104,11 +110,13 @@ def get_character_image_html(character, eliminated=False):
 
 
 def render_character_preview(character):
+
     if character:
         st.html(get_character_image_html(character))
 
 
 def render_character_board(all_characters, candidates):
+
     candidate_ids = {
         character["id"] for character in candidates
     }
@@ -116,6 +124,7 @@ def render_character_board(all_characters, candidates):
     columns = st.columns(5)
 
     for index, character in enumerate(all_characters):
+
         eliminated = character["id"] not in candidate_ids
 
         with columns[index % 5]:
@@ -129,6 +138,7 @@ def render_character_board(all_characters, candidates):
 # --------------------------------------------------
 
 def save_room_session(room_details):
+
     st.session_state[SESSION_KEY] = {
         "room_code": room_details["room_code"],
         "token": room_details["token"],
@@ -139,12 +149,15 @@ def save_room_session(room_details):
 
 
 def clear_room_session():
+
     if SESSION_KEY in st.session_state:
         del st.session_state[SESSION_KEY]
 
 
 def show_player_list(players):
+
     for player in players:
+
         ready_text = (
             "Ready" if player.get("is_ready") else "Not ready"
         )
@@ -279,16 +292,33 @@ with room_col2:
     st.markdown("**Your Name**")
     st.write(session["player_name"])
 
+
+# --------------------------------------------------
+# REFRESH AND LEAVE BUTTONS
+# --------------------------------------------------
+
 refresh_col, leave_col = st.columns(2)
 
 with refresh_col:
+
     if st.button("🔄 Refresh Now", use_container_width=True):
         st.rerun()
 
 with leave_col:
+
     if st.button("Leave This Room", use_container_width=True):
-        clear_room_session()
-        st.rerun()
+
+        try:
+            leave_room(
+                room_code,
+                st.session_state[SESSION_KEY]["token"]
+            )
+
+            clear_room_session()
+            st.rerun()
+
+        except Exception as error:
+            st.error(f"Could not leave the room: {error}")
 
 
 # --------------------------------------------------
@@ -302,7 +332,9 @@ auto_refresh = st.toggle(
 )
 
 if auto_refresh:
-    st.caption("Game updates automatically approximately every 3 seconds.")
+    st.caption(
+        "Game updates automatically approximately every 3 seconds."
+    )
 else:
     st.caption("Automatic updates are paused.")
 
@@ -339,6 +371,28 @@ def render_room_content():
     players = room_data["players"]
 
     # ----------------------------------------------
+    # ROOM CLOSED BY A PLAYER
+    # ----------------------------------------------
+
+    if room["status"] == "abandoned":
+
+        st.divider()
+        st.subheader("🚪 Match Ended")
+
+        st.warning(
+            "One of the players left the room. "
+            "This match has been ended."
+        )
+
+        show_player_list(players)
+
+        st.info(
+            "You can leave this room using the button above."
+        )
+
+        return
+
+    # ----------------------------------------------
     # WAITING ROOM
     # ----------------------------------------------
 
@@ -352,7 +406,9 @@ def render_room_content():
         st.divider()
 
         if len(players) < 2:
-            st.info("Waiting for the second player. Share your room code.")
+            st.info(
+                "Waiting for the second player. Share your room code."
+            )
 
         if not current_player.get("is_ready", False):
 
@@ -381,7 +437,9 @@ def render_room_content():
             with description_col:
                 st.markdown("### Your secret character")
                 st.write(selected_character["description"])
-                st.warning("Your opponent cannot see your selection.")
+                st.warning(
+                    "Your opponent cannot see your selection."
+                )
 
             if st.button(
                 "I'm Ready",
@@ -400,7 +458,9 @@ def render_room_content():
                     st.rerun(scope="fragment")
 
                 except Exception as error:
-                    st.error(f"Could not mark you ready: {error}")
+                    st.error(
+                        f"Could not mark you ready: {error}"
+                    )
 
         else:
 
@@ -411,6 +471,17 @@ def render_room_content():
                 "Waiting for the other player."
             )
 
+        return
+
+    # ----------------------------------------------
+    # CHECK ROOM STATUS
+    # ----------------------------------------------
+
+    if room["status"] not in ("playing", "completed"):
+
+        st.warning(
+            f"This room has an unexpected status: {room['status']}"
+        )
         return
 
     # ----------------------------------------------
@@ -483,7 +554,10 @@ def render_room_content():
             render_character_preview(my_secret_character)
 
         with secret_col2:
-            st.markdown(f"### {my_secret_character['name']}")
+
+            st.markdown(
+                f"### {my_secret_character['name']}"
+            )
 
             st.write(
                 "This is the character your opponent must identify."
@@ -494,7 +568,16 @@ def render_room_content():
             )
 
     else:
-        st.warning("Your selected character could not be loaded.")
+
+        st.warning(
+            "Your selected character could not be loaded."
+        )
+
+        secret_error = match.get("secret_character_error")
+
+        if secret_error:
+            with st.expander("Character loading details"):
+                st.code(secret_error)
 
     # ----------------------------------------------
     # MATCH COMPLETED
@@ -574,7 +657,9 @@ def render_room_content():
                     st.rerun(scope="fragment")
 
                 except Exception as error:
-                    st.error(f"Could not submit answer: {error}")
+                    st.error(
+                        f"Could not submit answer: {error}"
+                    )
 
         elif asker_id == current_player_id:
 
@@ -587,6 +672,7 @@ def render_room_content():
             )
 
         else:
+
             st.info("A question is waiting for an answer.")
 
     elif your_turn:
@@ -617,7 +703,9 @@ def render_room_content():
                 st.rerun(scope="fragment")
 
             except Exception as error:
-                st.error(f"Could not ask that question: {error}")
+                st.error(
+                    f"Could not ask that question: {error}"
+                )
 
     else:
 
@@ -673,6 +761,7 @@ def render_room_content():
 
                 if result["correct"]:
                     st.success("🎉 Correct guess! You won!")
+
                 else:
                     st.error(
                         "Incorrect guess! That character has been eliminated."
@@ -681,9 +770,12 @@ def render_room_content():
                 st.rerun(scope="fragment")
 
             except Exception as error:
-                st.error(f"Could not submit your guess: {error}")
+                st.error(
+                    f"Could not submit your guess: {error}"
+                )
 
     else:
+
         st.warning("There are no remaining candidates.")
 
     # ----------------------------------------------
@@ -714,13 +806,22 @@ def render_room_content():
         with st.expander("Latest Game Activity"):
             st.write(match["last_action"])
 
+    # ----------------------------------------------
+    # PLAYER INFORMATION
+    # ----------------------------------------------
+
     with st.expander("Player Information"):
 
         for player in match_players:
+
             st.write(
                 f"**{player['player_name']}**"
                 + (" — Host" if player.get("is_host") else "")
             )
 
+
+# --------------------------------------------------
+# RENDER PAGE
+# --------------------------------------------------
 
 render_room_content()

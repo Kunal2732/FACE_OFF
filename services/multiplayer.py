@@ -1,18 +1,13 @@
 
-import json
 import hashlib
 import secrets
 
 from datetime import datetime, timezone
-from pathlib import Path
 
 from services.supabase_client import get_supabase_client
+from game.character_manager import load_characters
 from game.game_logic import filter_characters
 from game.question_manager import get_question_by_id
-
-
-ROOT_DIR = Path(__file__).resolve().parent.parent
-CHARACTERS_FILE = ROOT_DIR / "data" / "characters.json"
 
 
 # --------------------------------------------------
@@ -20,17 +15,39 @@ CHARACTERS_FILE = ROOT_DIR / "data" / "characters.json"
 # --------------------------------------------------
 
 def _load_characters():
-    """Load all original FACE OFF! characters."""
+    """Use the same character loader throughout FACE OFF!."""
+    return load_characters()
 
-    with CHARACTERS_FILE.open("r", encoding="utf-8") as file:
-        data = json.load(file)
 
-    return data.get("characters", [])
+def _normalize_id(value):
+    """Normalize numeric character IDs for safe comparison."""
+    if value is None:
+        return None
+
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return value
+
+
+def _find_character(character_id, characters=None):
+    """Find a character using its ID."""
+    if characters is None:
+        characters = _load_characters()
+
+    target_id = _normalize_id(character_id)
+
+    return next(
+        (
+            character for character in characters
+            if _normalize_id(character.get("id")) == target_id
+        ),
+        None
+    )
 
 
 def _hash_token(token):
     """Hash a player's private access token."""
-
     return hashlib.sha256(
         token.encode("utf-8")
     ).hexdigest()
@@ -38,16 +55,15 @@ def _hash_token(token):
 
 def _utc_now():
     """Return the current UTC timestamp."""
-
     return datetime.now(timezone.utc).isoformat()
 
 
 def _get_player_context(room_code, player_token):
     """
-    Verify a player's access token and retrieve their room.
+    Verify the player's token and retrieve their room.
 
-    Secret character IDs are retrieved internally only.
-    They are never included in the public player list.
+    Secret character IDs are used internally only.
+    They are never returned in the public player list.
     """
 
     if not room_code or not player_token:
@@ -86,7 +102,6 @@ def _get_player_context(room_code, player_token):
 
     player = player_result.data[0]
 
-    # Fetch public player information only.
     players_result = (
         client.table("room_players")
         .select("id, player_name, is_host, is_ready")
@@ -94,7 +109,7 @@ def _get_player_context(room_code, player_token):
         .execute()
     )
 
-    players = players_result.data
+    players = players_result.data or []
 
     if len(players) != 2:
         raise ValueError("This match requires exactly two players.")
@@ -110,7 +125,6 @@ def _get_player_context(room_code, player_token):
     if opponent is None:
         raise ValueError("Opponent not found.")
 
-    # Retrieve opponent's secret separately for internal game logic.
     opponent_secret_result = (
         client.table("room_players")
         .select("secret_character_id")
@@ -129,6 +143,89 @@ def _get_player_context(room_code, player_token):
 
 
 # --------------------------------------------------
+# LEAVE ROOM
+# --------------------------------------------------
+
+def leave_room(room_code, player_token):
+    """
+    End a room when an authenticated player leaves.
+
+    A completed match is never overwritten.
+    """
+
+    if not room_code or not player_token:
+        raise ValueError("Room code and player token are required.")
+
+    client = get_supabase_client()
+
+    room_result = (
+        client.table("game_rooms")
+        .select("id, room_code, status, game_state")
+        .eq("room_code", room_code.strip().upper())
+        .execute()
+    )
+
+    if not room_result.data:
+        raise ValueError("Room not found.")
+
+    room = room_result.data[0]
+
+    player_result = (
+        client.table("room_players")
+        .select("id, player_name")
+        .eq("room_id", room["id"])
+        .eq("token_hash", _hash_token(player_token))
+        .execute()
+    )
+
+    if not player_result.data:
+        raise ValueError("Invalid player access token.")
+
+    player = player_result.data[0]
+
+    if room["status"] == "completed":
+        return {
+            "success": True,
+            "status": "completed",
+            "message": "The match was already completed."
+        }
+
+    if room["status"] == "abandoned":
+        return {
+            "success": True,
+            "status": "abandoned",
+            "message": "This room has already been closed."
+        }
+
+    state = room.get("game_state") or {}
+
+    state["last_action"] = (
+        f'{player["player_name"]} left the room. '
+        "The match has ended."
+    )
+
+    result = (
+        client.table("game_rooms")
+        .update({
+            "status": "abandoned",
+            "game_state": state,
+            "updated_at": _utc_now()
+        })
+        .eq("id", room["id"])
+        .execute()
+    )
+
+    if not result.data:
+        raise RuntimeError("Could not close the room.")
+
+    return {
+        "success": True,
+        "status": "abandoned",
+        "message": "You left the room. The match has ended."
+    }
+
+
+# --------------------------------------------------
 # PLAYER READY AND GAME START
 # --------------------------------------------------
 
@@ -136,7 +233,8 @@ def set_player_ready(room_code, player_token, secret_character_id):
     """
     Select a secret character and mark the player ready.
 
-    The game starts automatically when both players are ready.
+    Both players may select the same character.
+    The match starts when both players are ready.
     """
 
     client, room, player, opponent, players = (
@@ -148,17 +246,20 @@ def set_player_ready(room_code, player_token, secret_character_id):
 
     characters = _load_characters()
 
-    valid_ids = {
-        character["id"] for character in characters
-    }
+    selected_character = _find_character(
+        secret_character_id,
+        characters
+    )
 
-    if secret_character_id not in valid_ids:
+    if selected_character is None:
         raise ValueError("Invalid secret character.")
+
+    saved_character_id = selected_character["id"]
 
     result = (
         client.table("room_players")
         .update({
-            "secret_character_id": secret_character_id,
+            "secret_character_id": saved_character_id,
             "is_ready": True
         })
         .eq("id", player["id"])
@@ -168,7 +269,6 @@ def set_player_ready(room_code, player_token, secret_character_id):
     if not result.data:
         raise RuntimeError("Could not save your character selection.")
 
-    # Refresh readiness and private character selections.
     updated_players = (
         client.table("room_players")
         .select("id, is_ready, secret_character_id")
@@ -180,13 +280,13 @@ def set_player_ready(room_code, player_token, secret_character_id):
         raise RuntimeError("The room must contain two players.")
 
     all_ready = all(
-        item["is_ready"] and item["secret_character_id"] is not None
+        item["is_ready"]
+        and item["secret_character_id"] is not None
         for item in updated_players
     )
 
     if all_ready:
 
-        # Every player initially considers all characters possible.
         initial_candidates = [
             character["id"] for character in characters
         ]
@@ -195,13 +295,11 @@ def set_player_ready(room_code, player_token, secret_character_id):
             "turn_number": 1,
             "pending_question": None,
 
-            # Each player can ask each predefined question once.
             "used_questions": {
                 item["id"]: []
                 for item in updated_players
             },
 
-            # Candidates represent the opponent's secret character.
             "candidate_ids": {
                 item["id"]: initial_candidates.copy()
                 for item in updated_players
@@ -210,7 +308,6 @@ def set_player_ready(room_code, player_token, secret_character_id):
             "last_action": "The match has started."
         }
 
-        # Randomly select the first player.
         first_player = secrets.choice(updated_players)
 
         client.table("game_rooms").update({
@@ -255,7 +352,6 @@ def ask_question(room_code, player_token, question_id):
     if state.get("pending_question"):
         raise ValueError("A question is already waiting for an answer.")
 
-    # Find the selected predefined question.
     question = get_question_by_id(question_id)
 
     if question is None:
@@ -263,7 +359,6 @@ def ask_question(room_code, player_token, question_id):
             "Invalid question. Only predefined questions are allowed."
         )
 
-    # Check whether this player has already used this question.
     used_questions = state.get("used_questions", {}).get(
         player["id"], []
     )
@@ -271,7 +366,6 @@ def ask_question(room_code, player_token, question_id):
     if question_id in used_questions:
         raise ValueError("You have already asked this question.")
 
-    # Make sure the question ID exists in the game state.
     state.setdefault("used_questions", {}).setdefault(
         player["id"], []
     )
@@ -284,10 +378,8 @@ def ask_question(room_code, player_token, question_id):
         "answerer": opponent["id"]
     }
 
-    # Mark the question as used.
     state["used_questions"][player["id"]].append(question_id)
 
-    # Record the question in the database.
     client.table("game_actions").insert({
         "room_id": room["id"],
         "player_id": player["id"],
@@ -296,7 +388,6 @@ def ask_question(room_code, player_token, question_id):
     }).execute()
 
     state["pending_question"] = pending
-
     state["last_action"] = (
         f'{player["player_name"]} asked a question.'
     )
@@ -331,7 +422,6 @@ def answer_question(room_code, player_token, answer):
         raise ValueError("The match is not active.")
 
     state = room.get("game_state") or {}
-
     pending = state.get("pending_question")
 
     if not pending:
@@ -345,21 +435,20 @@ def answer_question(room_code, player_token, answer):
     if question is None:
         raise ValueError("The original question could not be found.")
 
-    # Check the answer against this player's secret character.
-    secret_id = player["secret_character_id"]
-
     characters = _load_characters()
 
-    secret_character = next(
-        (
-            character for character in characters
-            if character["id"] == secret_id
-        ),
-        None
+    secret_character = _find_character(
+        player["secret_character_id"],
+        characters
     )
 
     if secret_character is None:
-        raise RuntimeError("Your secret character is missing.")
+        raise RuntimeError(
+            "Your secret character could not be found. "
+            f"Saved ID: {player['secret_character_id']}. "
+            f"Available IDs: "
+            f"{[item.get('id') for item in characters]}"
+        )
 
     actual_answer = (
         question["trait"] in secret_character.get("traits", [])
@@ -378,10 +467,10 @@ def answer_question(room_code, player_token, answer):
 
     current_candidates = [
         character for character in characters
-        if character["id"] in candidate_ids
+        if _normalize_id(character["id"])
+        in {_normalize_id(item) for item in candidate_ids}
     ]
 
-    # Eliminate candidates that do not match the answer.
     filtered = filter_characters(
         current_candidates,
         question["trait"],
@@ -398,7 +487,6 @@ def answer_question(room_code, player_token, answer):
         character["id"] for character in filtered
     ]
 
-    # Record the answer.
     client.table("game_actions").insert({
         "room_id": room["id"],
         "player_id": player["id"],
@@ -408,17 +496,13 @@ def answer_question(room_code, player_token, answer):
     }).execute()
 
     state["pending_question"] = None
-
-    state["turn_number"] = (
-        state.get("turn_number", 1) + 1
-    )
+    state["turn_number"] = state.get("turn_number", 1) + 1
 
     state["last_action"] = (
         f'{player["player_name"]} answered '
         f'{"Yes" if answer else "No"}.'
     )
 
-    # The person who answered gets the next turn.
     client.table("game_rooms").update({
         "current_turn": player["id"],
         "game_state": state,
@@ -453,25 +537,27 @@ def make_guess(room_code, player_token, guessed_character_id):
         raise ValueError("The match is not active.")
 
     state = room.get("game_state") or {}
-
     characters = _load_characters()
 
-    guessed_character = next(
-        (
-            character for character in characters
-            if character["id"] == guessed_character_id
-        ),
-        None
+    guessed_character = _find_character(
+        guessed_character_id,
+        characters
     )
 
     if guessed_character is None:
         raise ValueError("Invalid character selection.")
 
+    guessed_id = _normalize_id(guessed_character["id"])
+
     candidate_ids = state.get("candidate_ids", {}).get(
         player["id"], []
     )
 
-    if guessed_character_id not in candidate_ids:
+    normalized_candidates = {
+        _normalize_id(item) for item in candidate_ids
+    }
+
+    if guessed_id not in normalized_candidates:
         raise ValueError(
             "That character is no longer a possible candidate."
         )
@@ -484,15 +570,14 @@ def make_guess(room_code, player_token, guessed_character_id):
         )
 
     is_correct = (
-        guessed_character_id == opponent_secret_id
+        guessed_id == _normalize_id(opponent_secret_id)
     )
 
-    # Record the guess.
     client.table("game_actions").insert({
         "room_id": room["id"],
         "player_id": player["id"],
         "action_type": "guess",
-        "guessed_character_id": guessed_character_id
+        "guessed_character_id": guessed_character["id"]
     }).execute()
 
     if is_correct:
@@ -514,22 +599,20 @@ def make_guess(room_code, player_token, guessed_character_id):
             "message": "Correct guess! You won the match!"
         }
 
-    # Wrong guesses eliminate only that character.
-    candidate_ids = list(candidate_ids)
-    candidate_ids.remove(guessed_character_id)
+    candidate_ids = [
+        item for item in candidate_ids
+        if _normalize_id(item) != guessed_id
+    ]
 
-    state.setdefault("candidate_ids", {})[player["id"]] = candidate_ids
+    state.setdefault("candidate_ids", {})[player["id"]] = (
+        candidate_ids
+    )
 
     state["last_action"] = (
         f'{player["player_name"]} made an incorrect guess.'
     )
 
-    # IMPORTANT:
-    # Do not clear pending_question.
-    # Do not change current_turn.
-    # Do not increment turn_number.
-    #
-    # The question and turn continue exactly as before the guess.
+    # Keep pending question, current turn and turn number unchanged.
 
     client.table("game_rooms").update({
         "game_state": state,
@@ -554,11 +637,7 @@ def get_match_state(room_code, player_token):
     """
     Return information visible to the authenticated player.
 
-    Each player receives:
-    - Their own secret character.
-    - Their own candidate list.
-    - Public match information.
-
+    The player's own secret character is returned.
     The opponent's secret character is never returned.
     """
 
@@ -567,26 +646,36 @@ def get_match_state(room_code, player_token):
     )
 
     state = room.get("game_state") or {}
+    characters = _load_characters()
 
     candidate_ids = state.get("candidate_ids", {}).get(
         player["id"], []
     )
 
-    characters = _load_characters()
+    normalized_candidates = {
+        _normalize_id(item) for item in candidate_ids
+    }
 
     my_candidates = [
         character for character in characters
-        if character["id"] in candidate_ids
+        if _normalize_id(character["id"]) in normalized_candidates
     ]
 
-    # Retrieve ONLY this authenticated player's own character.
-    my_secret_character = next(
-        (
-            character for character in characters
-            if character["id"] == player["secret_character_id"]
-        ),
-        None
+    my_secret_character = _find_character(
+        player["secret_character_id"],
+        characters
     )
+
+    secret_character_error = None
+
+    if my_secret_character is None:
+        secret_character_error = (
+            "Your saved character could not be matched with the "
+            "characters loaded by this application. "
+            f"Saved ID: {player['secret_character_id']}. "
+            f"Available IDs: "
+            f"{[_normalize_id(item.get('id')) for item in characters]}"
+        )
 
     actions_result = (
         client.table("game_actions")
@@ -599,7 +688,6 @@ def get_match_state(room_code, player_token):
         .execute()
     )
 
-    # Public room information only.
     public_room = {
         "id": room["id"],
         "room_code": room["room_code"],
@@ -610,7 +698,6 @@ def get_match_state(room_code, player_token):
 
     return {
         "room": public_room,
-
         "players": players,
 
         "current_player": {
@@ -624,20 +711,16 @@ def get_match_state(room_code, player_token):
             "player_name": opponent["player_name"]
         },
 
-        # Private character visible only to this authenticated player.
         "my_secret_character": my_secret_character,
+        "secret_character_error": secret_character_error,
 
         "your_turn": (
             room["current_turn"] == player["id"]
         ),
 
         "pending_question": state.get("pending_question"),
-
         "candidate_characters": my_candidates,
-
         "turn_number": state.get("turn_number", 0),
-
         "last_action": state.get("last_action"),
-
         "actions": actions_result.data
     }
