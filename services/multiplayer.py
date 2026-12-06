@@ -48,9 +48,7 @@ def _find_character(character_id, characters=None):
 
 def _hash_token(token):
     """Hash a player's private access token."""
-    return hashlib.sha256(
-        token.encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def _utc_now():
@@ -115,10 +113,7 @@ def _get_player_context(room_code, player_token):
         raise ValueError("This match requires exactly two players.")
 
     opponent = next(
-        (
-            item for item in players
-            if item["id"] != player["id"]
-        ),
+        (item for item in players if item["id"] != player["id"]),
         None
     )
 
@@ -274,24 +269,26 @@ def set_player_ready(room_code, player_token, secret_character_id):
         .select("id, is_ready, secret_character_id")
         .eq("room_id", room["id"])
         .execute()
-    ).data
+    ).data or []
 
     if len(updated_players) != 2:
         raise RuntimeError("The room must contain two players.")
 
     all_ready = all(
-        item["is_ready"]
-        and item["secret_character_id"] is not None
+        item["is_ready"] and item["secret_character_id"] is not None
         for item in updated_players
     )
 
     if all_ready:
-
         initial_candidates = [
             character["id"] for character in characters
         ]
 
+        previous_state = room.get("game_state") or {}
+        round_number = previous_state.get("round_number", 1)
+
         game_state = {
+            "round_number": round_number,
             "turn_number": 1,
             "pending_question": None,
 
@@ -313,6 +310,7 @@ def set_player_ready(room_code, player_token, secret_character_id):
         client.table("game_rooms").update({
             "status": "playing",
             "current_turn": first_player["id"],
+            "winner_player_id": None,
             "game_state": game_state,
             "updated_at": _utc_now()
         }).eq("id", room["id"]).execute()
@@ -446,8 +444,7 @@ def answer_question(room_code, player_token, answer):
         raise RuntimeError(
             "Your secret character could not be found. "
             f"Saved ID: {player['secret_character_id']}. "
-            f"Available IDs: "
-            f"{[item.get('id') for item in characters]}"
+            f"Available IDs: {[item.get('id') for item in characters]}"
         )
 
     actual_answer = (
@@ -465,10 +462,13 @@ def answer_question(room_code, player_token, answer):
         asker_id, []
     )
 
+    normalized_ids = {
+        _normalize_id(item) for item in candidate_ids
+    }
+
     current_candidates = [
         character for character in characters
-        if _normalize_id(character["id"])
-        in {_normalize_id(item) for item in candidate_ids}
+        if _normalize_id(character["id"]) in normalized_ids
     ]
 
     filtered = filter_characters(
@@ -581,7 +581,6 @@ def make_guess(room_code, player_token, guessed_character_id):
     }).execute()
 
     if is_correct:
-
         state["last_action"] = (
             f'{player["player_name"]} guessed correctly!'
         )
@@ -627,6 +626,42 @@ def make_guess(room_code, player_token, guessed_character_id):
             "The current question and turn remain unchanged."
         )
     }
+
+
+# --------------------------------------------------
+# REQUEST REMATCH
+# --------------------------------------------------
+
+def request_rematch(room_code, player_token):
+    """
+    Register a player's rematch request.
+
+    The database function handles both requests atomically.
+    When both players request, the same room is reset.
+    """
+
+    if not room_code or not player_token:
+        raise ValueError("Room code and player token are required.")
+
+    client = get_supabase_client()
+
+    result = client.rpc(
+        "faceoff_request_rematch",
+        {
+            "p_room_code": room_code.strip().upper(),
+            "p_token_hash": _hash_token(player_token)
+        }
+    ).execute()
+
+    response = result.data
+
+    if isinstance(response, list) and response:
+        response = response[0]
+
+    if not isinstance(response, dict):
+        raise RuntimeError("The rematch request returned an invalid response.")
+
+    return response
 
 
 # --------------------------------------------------
@@ -696,6 +731,10 @@ def get_match_state(room_code, player_token):
         "winner_player_id": room["winner_player_id"]
     }
 
+    rematch_requests = state.get("rematch_requests", [])
+    if not isinstance(rematch_requests, list):
+        rematch_requests = []
+
     return {
         "room": public_room,
         "players": players,
@@ -721,6 +760,15 @@ def get_match_state(room_code, player_token):
         "pending_question": state.get("pending_question"),
         "candidate_characters": my_candidates,
         "turn_number": state.get("turn_number", 0),
+        "round_number": state.get("round_number", 1),
         "last_action": state.get("last_action"),
-        "actions": actions_result.data
+        "actions": actions_result.data or [],
+
+        "rematch_requested_by_me": (
+            player["id"] in rematch_requests
+        ),
+
+        "opponent_rematch_requested": (
+            opponent["id"] in rematch_requests
+        )
     }

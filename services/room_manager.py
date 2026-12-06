@@ -1,7 +1,6 @@
 
 import hashlib
 import secrets
-import string
 
 from services.supabase_client import get_supabase_client
 
@@ -65,7 +64,6 @@ def create_room(player_name):
 
     room_id = None
 
-    # Try a few times in case a room code already exists.
     for _ in range(10):
         room_code = _generate_room_code()
 
@@ -128,7 +126,6 @@ def create_room(player_name):
         }
 
     except Exception:
-        # Remove the room if host registration fails.
         client.table("game_rooms").delete().eq(
             "id", room_id
         ).execute()
@@ -177,7 +174,7 @@ def join_room(room_code, player_name):
         .execute()
     )
 
-    if len(players_result.data) >= MAX_PLAYERS_PER_ROOM:
+    if len(players_result.data or []) >= MAX_PLAYERS_PER_ROOM:
         raise ValueError("This room is already full.")
 
     player_token = _generate_player_token()
@@ -224,7 +221,8 @@ def get_player_room(room_code, player_token):
         client.table("game_rooms")
         .select(
             "id, room_code, status, current_turn, "
-            "winner_player_id, created_at, updated_at, expires_at"
+            "winner_player_id, created_at, updated_at, "
+            "expires_at, game_state"
         )
         .eq("room_code", room_code.strip().upper())
         .execute()
@@ -234,6 +232,13 @@ def get_player_room(room_code, player_token):
         return None
 
     room = room_result.data[0]
+
+    game_state = room.pop("game_state", None) or {}
+
+    try:
+        round_number = int(game_state.get("round_number", 1))
+    except (TypeError, ValueError):
+        round_number = 1
 
     player_result = (
         client.table("room_players")
@@ -262,6 +267,7 @@ def get_player_room(room_code, player_token):
 
     return {
         "room": room,
+        "round_number": round_number,
         "current_player": player,
-        "players": players_result.data
+        "players": players_result.data or []
     }

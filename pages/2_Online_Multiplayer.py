@@ -18,7 +18,8 @@ from services.multiplayer import (
     ask_question,
     answer_question,
     make_guess,
-    leave_room
+    leave_room,
+    request_rematch
 )
 
 
@@ -369,6 +370,7 @@ def render_room_content():
     room = room_data["room"]
     current_player = room_data["current_player"]
     players = room_data["players"]
+    round_number = room_data.get("round_number", 1)
 
     # ----------------------------------------------
     # ROOM CLOSED BY A PLAYER
@@ -400,6 +402,9 @@ def render_room_content():
 
         st.subheader("⏳ Waiting Room")
 
+        if round_number > 1:
+            st.info(f"🔁 Rematch — Round {round_number}")
+
         st.write("Players in this room:")
         show_player_list(players)
 
@@ -421,7 +426,7 @@ def render_room_content():
             selected_character_name = st.selectbox(
                 "Select your character",
                 [character["name"] for character in characters],
-                key="online_secret_character"
+                key=f"online_secret_character_round_{round_number}"
             )
 
             selected_character = next(
@@ -444,7 +449,8 @@ def render_room_content():
             if st.button(
                 "I'm Ready",
                 type="primary",
-                use_container_width=True
+                use_container_width=True,
+                key=f"online_ready_round_{round_number}"
             ):
 
                 try:
@@ -516,7 +522,12 @@ def render_room_content():
     # MATCH HEADER
     # ----------------------------------------------
 
-    st.subheader("🎮 Match in Progress")
+    if match_room["status"] == "completed":
+        st.subheader("🏁 Match Completed")
+    else:
+        st.subheader("🎮 Match in Progress")
+
+    st.caption(f"Round {match.get('round_number', 1)}")
 
     player_names = [
         player["player_name"] for player in match_players
@@ -580,13 +591,12 @@ def render_room_content():
                 st.code(secret_error)
 
     # ----------------------------------------------
-    # MATCH COMPLETED
+    # MATCH COMPLETED AND REMATCH
     # ----------------------------------------------
 
     if match_room["status"] == "completed":
 
         st.divider()
-        st.subheader("🏁 Match Completed")
 
         winner_id = match_room.get("winner_player_id")
 
@@ -612,6 +622,72 @@ def render_room_content():
             characters,
             candidate_characters
         )
+
+        # Rematch controls
+
+        st.divider()
+        st.subheader("🔁 Play Again")
+
+        if match.get("rematch_requested_by_me"):
+
+            st.success(
+                "You have requested a rematch."
+            )
+
+            st.info(
+                "Waiting for your opponent to agree. "
+                "This page checks automatically."
+            )
+
+            if match.get("opponent_rematch_requested"):
+                st.success(
+                    "Both players have requested a rematch. "
+                    "The room is being reset."
+                )
+
+        else:
+
+            if match.get("opponent_rematch_requested"):
+                st.success(
+                    "Your opponent wants a rematch!"
+                )
+
+            st.write(
+                "Request a rematch to play another round "
+                "with the same opponent."
+            )
+
+            if st.button(
+                "🔁 Request Rematch",
+                type="primary",
+                use_container_width=True,
+                key=f"request_rematch_round_{match.get('round_number', 1)}"
+            ):
+
+                try:
+                    result = request_rematch(
+                        room_code,
+                        player_token
+                    )
+
+                    if result.get("status") == "waiting":
+                        st.success(
+                            "Both players agreed! "
+                            "Choose your secret character again."
+                        )
+
+                    else:
+                        st.success(
+                            "Rematch requested! "
+                            "Waiting for your opponent."
+                        )
+
+                    st.rerun(scope="fragment")
+
+                except Exception as error:
+                    st.error(
+                        f"Could not request rematch: {error}"
+                    )
 
         return
 
@@ -683,7 +759,7 @@ def render_room_content():
             "Choose a Yes/No question",
             questions,
             format_func=lambda question: question["question"],
-            key="online_question_select"
+            key=f"online_question_select_round_{match.get('round_number', 1)}"
         )
 
         if st.button(
@@ -738,7 +814,7 @@ def render_room_content():
         guessed_name = st.selectbox(
             "Who is your opponent's secret character?",
             candidate_names,
-            key="online_guess_select"
+            key=f"online_guess_select_round_{match.get('round_number', 1)}"
         )
 
         guessed_character = next(
