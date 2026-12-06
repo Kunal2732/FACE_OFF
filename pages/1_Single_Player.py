@@ -455,6 +455,37 @@ st.divider()
 
 
 # --------------------------------------------------
+# YOUR SECRET CHARACTER
+# --------------------------------------------------
+
+st.subheader("🔒 Your Secret Character")
+
+if player_secret:
+
+    secret_col1, secret_col2 = st.columns([1, 2])
+
+    with secret_col1:
+        render_character_preview(player_secret)
+
+    with secret_col2:
+        st.markdown(f"### {player_secret['name']}")
+
+        st.write(
+            "This is the character the computer must identify."
+        )
+
+        st.success(
+            "Your secret character is visible only on your screen."
+        )
+
+else:
+    st.warning("Your secret character could not be loaded.")
+
+st.divider()
+
+
+
+# --------------------------------------------------
 # PLAYER ACTIONS - NOW ABOVE THE BOARD
 # --------------------------------------------------
 
