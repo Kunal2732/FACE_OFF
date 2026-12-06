@@ -193,7 +193,6 @@ def set_player_ready(room_code, player_token, secret_character_id):
 
         game_state = {
             "turn_number": 1,
-
             "pending_question": None,
 
             # Each player can ask each predefined question once.
@@ -439,7 +438,12 @@ def answer_question(room_code, player_token, answer):
 # --------------------------------------------------
 
 def make_guess(room_code, player_token, guessed_character_id):
-    """Guess the opponent's secret character."""
+    """
+    Guess the opponent's secret character at any time.
+
+    An incorrect guess eliminates the selected character.
+    It does not interrupt a pending question or change the turn.
+    """
 
     client, room, player, opponent, players = (
         _get_player_context(room_code, player_token)
@@ -448,13 +452,7 @@ def make_guess(room_code, player_token, guessed_character_id):
     if room["status"] != "playing":
         raise ValueError("The match is not active.")
 
-    if room["current_turn"] != player["id"]:
-        raise ValueError("It is not your turn.")
-
     state = room.get("game_state") or {}
-
-    if state.get("pending_question"):
-        raise ValueError("Wait until the pending question is answered.")
 
     characters = _load_characters()
 
@@ -516,22 +514,24 @@ def make_guess(room_code, player_token, guessed_character_id):
             "message": "Correct guess! You won the match!"
         }
 
-    # Wrong guesses eliminate that character.
+    # Wrong guesses eliminate only that character.
+    candidate_ids = list(candidate_ids)
     candidate_ids.remove(guessed_character_id)
 
-    state["candidate_ids"][player["id"]] = candidate_ids
-
-    state["turn_number"] = (
-        state.get("turn_number", 1) + 1
-    )
+    state.setdefault("candidate_ids", {})[player["id"]] = candidate_ids
 
     state["last_action"] = (
         f'{player["player_name"]} made an incorrect guess.'
     )
 
-    # Pass the turn to the opponent.
+    # IMPORTANT:
+    # Do not clear pending_question.
+    # Do not change current_turn.
+    # Do not increment turn_number.
+    #
+    # The question and turn continue exactly as before the guess.
+
     client.table("game_rooms").update({
-        "current_turn": opponent["id"],
         "game_state": state,
         "updated_at": _utc_now()
     }).eq("id", room["id"]).execute()
@@ -539,7 +539,10 @@ def make_guess(room_code, player_token, guessed_character_id):
     return {
         "correct": False,
         "remaining_candidates": len(candidate_ids),
-        "message": "Incorrect guess. Your opponent's turn is next."
+        "message": (
+            "Incorrect guess. The character has been eliminated. "
+            "The current question and turn remain unchanged."
+        )
     }
 
 
@@ -551,8 +554,12 @@ def get_match_state(room_code, player_token):
     """
     Return information visible to the authenticated player.
 
-    Secret character IDs are never returned.
-    Each player only receives their own candidate list.
+    Each player receives:
+    - Their own secret character.
+    - Their own candidate list.
+    - Public match information.
+
+    The opponent's secret character is never returned.
     """
 
     client, room, player, opponent, players = (
@@ -571,6 +578,15 @@ def get_match_state(room_code, player_token):
         character for character in characters
         if character["id"] in candidate_ids
     ]
+
+    # Retrieve ONLY this authenticated player's own character.
+    my_secret_character = next(
+        (
+            character for character in characters
+            if character["id"] == player["secret_character_id"]
+        ),
+        None
+    )
 
     actions_result = (
         client.table("game_actions")
@@ -607,6 +623,9 @@ def get_match_state(room_code, player_token):
             "id": opponent["id"],
             "player_name": opponent["player_name"]
         },
+
+        # Private character visible only to this authenticated player.
+        "my_secret_character": my_secret_character,
 
         "your_turn": (
             room["current_turn"] == player["id"]
