@@ -5,15 +5,15 @@ from pathlib import Path
 import streamlit as st
 
 
-# --------------------------------------------------
+# ==================================================
 # PAGE CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 st.set_page_config(
     page_title="FACE OFF! | Guess Who?",
     page_icon="🎭",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -21,97 +21,117 @@ CHARACTERS_FILE = ROOT_DIR / "data" / "characters.json"
 QUESTIONS_FILE = ROOT_DIR / "data" / "questions.json"
 
 
-# --------------------------------------------------
-# LOAD GAME INFORMATION
-# --------------------------------------------------
+# ==================================================
+# GAME INFORMATION
+# ==================================================
 
 def get_total_items(file_path, key):
     try:
         with file_path.open("r", encoding="utf-8") as file:
             data = json.load(file)
+
         return len(data.get(key, []))
+
     except (FileNotFoundError, json.JSONDecodeError, TypeError):
         return 0
 
 
-total_characters = get_total_items(CHARACTERS_FILE, "characters")
-total_questions = get_total_items(QUESTIONS_FILE, "questions")
+total_characters = get_total_items(
+    CHARACTERS_FILE,
+    "characters",
+)
+
+total_questions = get_total_items(
+    QUESTIONS_FILE,
+    "questions",
+)
 
 
-# --------------------------------------------------
-# CUSTOM CSS
-# --------------------------------------------------
+# ==================================================
+# CUSTOM STYLING
+# ==================================================
 
 st.html("""
 <style>
 
 .stApp {
     background:
-        radial-gradient(circle at 10% 5%,
-        rgba(73, 91, 190, 0.20), transparent 32%),
-        radial-gradient(circle at 90% 20%,
-        rgba(160, 75, 190, 0.15), transparent 30%);
+        radial-gradient(
+            circle at 10% 5%,
+            rgba(73, 91, 190, 0.17),
+            transparent 32%
+        ),
+        radial-gradient(
+            circle at 90% 15%,
+            rgba(160, 75, 190, 0.13),
+            transparent 30%
+        );
 }
 
 .block-container {
+    max-width: 1250px;
     padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1200px;
+    padding-bottom: 2rem;
 }
 
-/* Hero */
+/* HERO */
 
 .hero {
     text-align: center;
-    padding: 55px 20px 40px;
+    padding: 55px 20px 45px;
 }
 
 .hero-label {
     display: inline-block;
-    padding: 7px 16px;
+    padding: 8px 17px;
     border: 1px solid rgba(150, 160, 255, 0.4);
     border-radius: 30px;
     background: rgba(100, 110, 220, 0.13);
     color: #aebaff;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 800;
     letter-spacing: 2px;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
 }
 
 .hero-title {
-    font-size: clamp(48px, 8vw, 82px);
+    font-size: clamp(48px, 9vw, 88px);
     font-weight: 950;
     letter-spacing: 5px;
     line-height: 1.05;
     margin: 0;
-    background: linear-gradient(100deg, #8da5ff, #d6a6ff, #ffb4d1);
+    background: linear-gradient(
+        100deg,
+        #8da5ff,
+        #d6a6ff,
+        #ffb4d1
+    );
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
 .hero-tagline {
-    font-size: 21px;
-    font-weight: 600;
-    margin-top: 17px;
+    font-size: clamp(17px, 3vw, 23px);
+    font-weight: 700;
+    margin-top: 18px;
     color: var(--text-color);
 }
 
 .hero-description {
-    max-width: 650px;
-    margin: 12px auto 0;
+    max-width: 680px;
+    margin: 14px auto 0;
     font-size: 15px;
-    line-height: 1.7;
+    line-height: 1.8;
     color: var(--text-color);
     opacity: 0.75;
 }
 
-/* Section headings */
+/* SECTION HEADINGS */
 
 .section-heading {
     font-size: 25px;
-    font-weight: 800;
-    margin-top: 25px;
+    font-weight: 850;
+    margin-top: 15px;
     margin-bottom: 5px;
 }
 
@@ -119,38 +139,38 @@ st.html("""
     color: var(--text-color);
     opacity: 0.7;
     font-size: 14px;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
 }
 
-/* Game cards */
+/* GAME MODE CARDS */
 
 .mode-card {
-    min-height: 275px;
-    padding: 27px;
+    min-height: 270px;
+    padding: 26px;
     border-radius: 20px;
     border: 1px solid rgba(145, 155, 255, 0.25);
     background: linear-gradient(
         145deg,
-        rgba(75, 91, 175, 0.20),
-        rgba(105, 75, 150, 0.10)
+        rgba(75, 91, 175, 0.19),
+        rgba(105, 75, 150, 0.09)
     );
-    box-shadow: 0 10px 35px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 10px 35px rgba(0, 0, 0, 0.10);
     transition: transform 0.2s ease, border 0.2s ease;
 }
 
 .mode-card:hover {
     transform: translateY(-4px);
-    border: 1px solid rgba(160, 170, 255, 0.65);
+    border-color: rgba(160, 170, 255, 0.7);
 }
 
 .mode-icon {
-    font-size: 43px;
-    margin-bottom: 14px;
+    font-size: 42px;
+    margin-bottom: 12px;
 }
 
 .mode-title {
-    font-size: 24px;
-    font-weight: 800;
+    font-size: 23px;
+    font-weight: 850;
     margin-bottom: 10px;
     color: var(--text-color);
 }
@@ -158,7 +178,7 @@ st.html("""
 .mode-description {
     font-size: 14px;
     line-height: 1.7;
-    min-height: 70px;
+    min-height: 75px;
     color: var(--text-color);
     opacity: 0.75;
 }
@@ -166,75 +186,99 @@ st.html("""
 .mode-tag {
     display: inline-block;
     margin-top: 12px;
-    padding: 5px 11px;
+    padding: 6px 11px;
     border-radius: 20px;
     background: rgba(130, 145, 255, 0.15);
     color: #aebaff;
-    font-size: 11px;
-    font-weight: 750;
+    font-size: 10px;
+    font-weight: 800;
     letter-spacing: 1px;
 }
 
-/* How to play */
+/* HOW TO PLAY */
 
 .step-card {
-    padding: 18px;
-    min-height: 145px;
-    border-radius: 15px;
+    padding: 19px;
+    min-height: 155px;
+    border-radius: 16px;
     border: 1px solid rgba(145, 155, 255, 0.18);
     background: rgba(120, 130, 180, 0.07);
 }
 
 .step-number {
-    font-size: 13px;
-    font-weight: 800;
+    font-size: 12px;
+    font-weight: 850;
     color: #aebaff;
     letter-spacing: 1px;
 }
 
 .step-title {
     font-size: 16px;
-    font-weight: 750;
-    margin-top: 8px;
-    margin-bottom: 5px;
+    font-weight: 800;
+    margin-top: 9px;
+    margin-bottom: 7px;
 }
 
 .step-description {
     font-size: 13px;
-    line-height: 1.5;
-    opacity: 0.7;
+    line-height: 1.6;
+    opacity: 0.72;
 }
 
-/* Statistics */
+/* DIFFICULTY CARDS */
+
+.difficulty-card {
+    padding: 20px;
+    min-height: 155px;
+    border-radius: 16px;
+    border: 1px solid rgba(145, 155, 255, 0.2);
+    background: rgba(120, 130, 180, 0.07);
+}
+
+.difficulty-name {
+    font-size: 19px;
+    font-weight: 850;
+    margin-bottom: 9px;
+}
+
+.difficulty-description {
+    font-size: 13px;
+    line-height: 1.6;
+    opacity: 0.75;
+}
+
+/* STATISTICS */
 
 .stat-card {
     text-align: center;
-    padding: 18px 10px;
-    border-radius: 15px;
+    padding: 20px 10px;
+    border-radius: 16px;
     border: 1px solid rgba(145, 155, 255, 0.2);
     background: rgba(120, 130, 180, 0.07);
 }
 
 .stat-number {
-    font-size: 28px;
-    font-weight: 850;
+    font-size: 30px;
+    font-weight: 900;
     color: #aebaff;
 }
 
 .stat-label {
-    font-size: 12px;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 1px;
     opacity: 0.7;
-    margin-top: 4px;
+    margin-top: 5px;
 }
 
-/* Buttons */
+/* BUTTONS */
 
 div.stButton > button {
     width: 100%;
     min-height: 48px;
     border-radius: 12px;
-    font-weight: 750;
-    border: 1px solid rgba(145, 155, 255, 0.45);
+    font-weight: 800;
+    border: 1px solid rgba(145, 155, 255, 0.4);
     transition: all 0.2s ease;
 }
 
@@ -243,22 +287,56 @@ div.stButton > button:hover {
     transform: translateY(-2px);
 }
 
-/* Footer */
+/* FOOTER */
 
 .footer {
     text-align: center;
-    padding: 30px 10px 10px;
+    padding: 35px 10px 10px;
     font-size: 13px;
-    opacity: 0.55;
+    line-height: 1.8;
+    opacity: 0.6;
+}
+
+/* MOBILE */
+
+@media (max-width: 640px) {
+
+    .block-container {
+        padding-top: 1rem;
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    .hero {
+        padding: 35px 8px 30px;
+    }
+
+    .hero-title {
+        letter-spacing: 2px;
+    }
+
+    .section-heading {
+        font-size: 22px;
+    }
+
+    .mode-card {
+        min-height: auto;
+        padding: 21px;
+    }
+
+    .mode-description {
+        min-height: auto;
+    }
+
 }
 
 </style>
 """)
 
 
-# --------------------------------------------------
+# ==================================================
 # HERO SECTION
-# --------------------------------------------------
+# ==================================================
 
 st.html("""
 <div class="hero">
@@ -276,18 +354,19 @@ st.html("""
     </div>
 
     <div class="hero-description">
-        Ask clever questions, eliminate the wrong faces,
-        and use your deduction skills to discover your
-        opponent's mystery character before they discover yours.
+        Think carefully. Ask clever questions.
+        Eliminate the impossible characters and discover
+        your opponent's mystery character before they
+        discover yours.
     </div>
 
 </div>
 """)
 
 
-# --------------------------------------------------
+# ==================================================
 # GAME MODE SELECTION
-# --------------------------------------------------
+# ==================================================
 
 st.html("""
 <div class="section-heading">
@@ -295,11 +374,15 @@ st.html("""
 </div>
 
 <div class="section-subheading">
-    Pick how you want to play FACE OFF!
+    How would you like to play today?
 </div>
 """)
 
-single_col, multiplayer_col = st.columns(2, gap="large")
+
+single_col, multiplayer_col = st.columns(
+    2,
+    gap="large",
+)
 
 
 with single_col:
@@ -315,8 +398,8 @@ with single_col:
 
         <div class="mode-description">
             Challenge the computer in a battle of deduction.
-            Ask questions, eliminate characters, answer the
-            computer's questions, and make the winning guess.
+            Ask questions, eliminate characters, answer
+            the computer's questions, and make the winning guess.
         </div>
 
         <div class="mode-tag">
@@ -327,10 +410,10 @@ with single_col:
     """)
 
     if st.button(
-        "🎮  PLAY SINGLE PLAYER",
+        "🎮 PLAY SINGLE PLAYER",
         key="home_single_player",
         type="primary",
-        use_container_width=True
+        use_container_width=True,
     ):
         st.switch_page("pages/1_Single_Player.py")
 
@@ -347,10 +430,9 @@ with multiplayer_col:
         </div>
 
         <div class="mode-description">
-            Challenge another player online.
-            Create a room or join using a room code,
-            choose your secret character, and compete
-            to identify each other's character.
+            Challenge a friend online. Create a room or
+            join with a room code, select your secret
+            character, and compete to identify each other.
         </div>
 
         <div class="mode-tag">
@@ -361,17 +443,46 @@ with multiplayer_col:
     """)
 
     if st.button(
-        "🌍  PLAY ONLINE",
+        "🌍 PLAY ONLINE",
         key="home_multiplayer",
         type="primary",
-        use_container_width=True
+        use_container_width=True,
     ):
         st.switch_page("pages/2_Online_Multiplayer.py")
 
 
-# --------------------------------------------------
+# ==================================================
+# CHARACTER GALLERY
+# ==================================================
+
+st.divider()
+
+gallery_col, gallery_text_col = st.columns(
+    [1, 3],
+    vertical_alignment="center",
+)
+
+with gallery_col:
+    st.markdown("## 🎭 Character Gallery")
+
+with gallery_text_col:
+    st.write(
+        "Meet all the mystery characters, explore their "
+        "descriptions and attributes, and get familiar "
+        "with the faces before starting a game."
+    )
+
+if st.button(
+    "👀 EXPLORE CHARACTER GALLERY",
+    key="home_gallery",
+    use_container_width=True,
+):
+    st.switch_page("pages/3_Character_Gallery.py")
+
+
+# ==================================================
 # HOW TO PLAY
-# --------------------------------------------------
+# ==================================================
 
 st.divider()
 
@@ -385,30 +496,35 @@ st.html("""
 </div>
 """)
 
+
 steps = [
     (
         "STEP 01",
         "🎭 Choose a Character",
-        "Select your secret character from the character collection."
+        "Select your secret character. Keep it hidden from your opponent.",
     ),
     (
         "STEP 02",
         "❓ Ask Questions",
-        "Ask predefined Yes/No questions to narrow down the possibilities."
+        "Use predefined Yes/No questions to narrow down the possibilities.",
     ),
     (
         "STEP 03",
-        "❌ Eliminate Faces",
-        "Cross out characters that do not match the answers."
+        "🔍 Eliminate Faces",
+        "Characters that do not match the answer disappear from your board.",
     ),
     (
         "STEP 04",
         "🏆 Make Your Guess",
-        "Identify your opponent's secret character and win the game."
-    )
+        "Identify the secret character before your opponent identifies yours.",
+    ),
 ]
 
-step_columns = st.columns(4, gap="medium")
+
+step_columns = st.columns(
+    4,
+    gap="medium",
+)
 
 for column, step in zip(step_columns, steps):
 
@@ -433,9 +549,71 @@ for column, step in zip(step_columns, steps):
         """)
 
 
-# --------------------------------------------------
-# GAME INFORMATION
-# --------------------------------------------------
+# ==================================================
+# DIFFICULTY LEVELS
+# ==================================================
+
+st.divider()
+
+st.html("""
+<div class="section-heading">
+    Choose Your Challenge
+</div>
+
+<div class="section-subheading">
+    Three difficulty levels to test your deduction skills.
+</div>
+""")
+
+
+easy_col, medium_col, hard_col = st.columns(
+    3,
+    gap="medium",
+)
+
+
+with easy_col:
+
+    st.html("""
+    <div class="difficulty-card">
+        <div class="difficulty-name">🟢 Easy</div>
+        <div class="difficulty-description">
+            Start with basic questions about facial features
+            and visible characteristics. Perfect for beginners.
+        </div>
+    </div>
+    """)
+
+
+with medium_col:
+
+    st.html("""
+    <div class="difficulty-card">
+        <div class="difficulty-name">🟡 Medium</div>
+        <div class="difficulty-description">
+            Combine basic questions with additional
+            character attributes for a greater challenge.
+        </div>
+    </div>
+    """)
+
+
+with hard_col:
+
+    st.html("""
+    <div class="difficulty-card">
+        <div class="difficulty-name">🔴 Hard</div>
+        <div class="difficulty-description">
+            Unlock the complete question collection.
+            Every useful clue matters.
+        </div>
+    </div>
+    """)
+
+
+# ==================================================
+# GAME STATISTICS
+# ==================================================
 
 st.divider()
 
@@ -445,14 +623,19 @@ st.html("""
 </div>
 
 <div class="section-subheading">
-    Everything you need for a battle of deduction.
+    Explore the content available in the game.
 </div>
 """)
 
-stat1, stat2, stat3 = st.columns(3, gap="medium")
+
+stat1, stat2, stat3 = st.columns(
+    3,
+    gap="medium",
+)
 
 
 with stat1:
+
     st.html(f"""
     <div class="stat-card">
         <div class="stat-number">{total_characters}</div>
@@ -462,6 +645,7 @@ with stat1:
 
 
 with stat2:
+
     st.html(f"""
     <div class="stat-card">
         <div class="stat-number">{total_questions}</div>
@@ -471,6 +655,7 @@ with stat2:
 
 
 with stat3:
+
     st.html("""
     <div class="stat-card">
         <div class="stat-number">2</div>
@@ -479,16 +664,18 @@ with stat3:
     """)
 
 
-# --------------------------------------------------
+# ==================================================
 # FOOTER
-# --------------------------------------------------
+# ==================================================
+
+st.divider()
 
 st.html("""
 <div class="footer">
 
-    <strong>FACE OFF!</strong><br>
+    <strong>🎭 FACE OFF!</strong><br>
 
-    Every face has a secret. Can you find it?<br><br>
+    Every face has a secret. Can you find it?<br>
 
     Made for players who think one question ahead.
 

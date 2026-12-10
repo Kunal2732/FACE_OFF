@@ -1,58 +1,93 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-        width="320" height="360" viewBox="0 0 320 360"
-        role="img" aria-label="Kiko Kite">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#FCE7D6"/>
-          <stop offset="100%" stop-color="#FFFFFF"/>
-        </linearGradient>
-      </defs>
-      <rect width="320" height="360" rx="28" fill="url(#bg)"/>
-      <circle cx="160" cy="160" r="133" fill="#FFFFFF" opacity="0.28"/>
-      
-    <path d="M75 345 Q77 269 160 264 Q243 269 245 345 Z"
-          fill="#527FA8"/>
-    <path d="M137 245 L137 285 L183 285 L183 245"
-          fill="#E9A6A6"/>
-    <ellipse cx="160" cy="164" rx="75" ry="91"
-             fill="#E9A6A6" stroke="#805C55" stroke-width="2"/>
-    
-      
-      
-        <path d="M88 125 L75 63 L111 91 L128 38 L151 89
-                 L180 43 L184 98 L225 65 L211 137
-                 Q160 85 88 125 Z" fill="#6D4778"/>
+        width="256" height="256" viewBox="0 0 256 256">
+
+        <title>Kiko Kite</title>
+
+        <rect width="256" height="256" rx="24"
+            fill="#F6E9F0"/>
+
         
-      
-      
-      
-    <ellipse cx="130" cy="158" rx="6" ry="8" fill="#30283B"/>
-    <ellipse cx="190" cy="158" rx="6" ry="8" fill="#30283B"/>
-    <path d="M116 143 Q130 135 144 143" fill="none"
-          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
-    <path d="M176 143 Q190 135 204 143" fill="none"
-          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
-    <path d="M145 207 Q160 218 175 207" fill="none"
-          stroke="#9B5555" stroke-width="4" stroke-linecap="round"/>
+    <path d="
+        M65 256
+        Q69 207 104 199
+        L152 199
+        Q187 207 191 256 Z"
+        fill="#527A91"/>
+    <path d="
+        M109 190 L147 190
+        L147 220 Q128 235 109 220 Z"
+        fill="#E9B58E"/>
     
-      
-            <rect x="101" y="137" width="53" height="42" rx="12"
-                  fill="none" stroke="#3D3D46" stroke-width="5"/>
-            <rect x="166" y="137" width="53" height="42" rx="12"
-                  fill="none" stroke="#3D3D46" stroke-width="5"/>
-            <path d="M154 155 L166 155" stroke="#3D3D46"
-                  stroke-width="5"/>
+
+        
+    <path d="
+        M65 103
+        Q55 37 128 36
+        Q201 37 191 103
+        L181 132
+        L75 132 Z"
+        fill="#6D4778" stroke="#263238" stroke-width="3"/>
+    
+
+        
+    <ellipse cx="62" cy="133" rx="13" ry="21"
+        fill="#E9B58E"/>
+    <ellipse cx="194" cy="133" rx="13" ry="21"
+        fill="#E9B58E"/>
+
+    <ellipse cx="128" cy="127" rx="65" ry="83"
+        fill="#E9B58E" stroke="#754D3D" stroke-width="2"/>
+
+    <path d="M99 126 Q109 118 119 126"
+        fill="none" stroke="#49382F" stroke-width="4"
+        stroke-linecap="round"/>
+    <path d="M137 126 Q147 118 157 126"
+        fill="none" stroke="#49382F" stroke-width="4"
+        stroke-linecap="round"/>
+
+    <circle cx="109" cy="137" r="4" fill="#263238"/>
+    <circle cx="147" cy="137" r="4" fill="#263238"/>
+
+    <path d="M128 139 L122 157 Q128 161 134 157"
+        fill="none" stroke="#A9684F" stroke-width="2.5"
+        stroke-linecap="round"/>
+
+    <path d="M111 173 Q128 184 145 173"
+        fill="none" stroke="#8E4D4D" stroke-width="3"
+        stroke-linecap="round"/>
+    
+
+        
+        <path d="
+            M65 95
+            Q64 36 128 35
+            Q190 36 191 95
+            L177 113
+            L158 91
+            L141 113
+            L125 91
+            L106 113
+            L88 91
+            Z"
+            fill="#6D4778" stroke="#263238" stroke-width="3"/>
+        
+
+        
+            <rect x="76" y="104" width="43" height="30" rx="10"
+                fill="none" stroke="#354A5E" stroke-width="4"/>
+            <rect x="137" y="104" width="43" height="30" rx="10"
+                fill="none" stroke="#354A5E" stroke-width="4"/>
+            <path d="M119 116 Q128 109 137 116"
+                fill="none" stroke="#354A5E" stroke-width="4"/>
+            <path d="M76 115 L63 110 M180 115 L193 110"
+                fill="none" stroke="#354A5E" stroke-width="3"/>
             
-      
-        <rect x="101" y="137" width="59" height="43" rx="8"
-              fill="#29252B" stroke="#17151A" stroke-width="3"/>
-        <path d="M102 140 L82 118 M158 140 L181 118"
-              stroke="#29252B" stroke-width="5"/>
+
+        <path d="M132 101 Q155 91 178 106
+            L171 137 Q150 146 133 132 Z"
+            fill="#263238" stroke="#111820" stroke-width="3"/>
+        <path d="M132 111 L73 91"
+            stroke="#263238" stroke-width="4" fill="none"/>
         
-      
-      
-      
-      
-      
-      
+
     </svg>
