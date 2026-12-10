@@ -1,56 +1,76 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-        width="320" height="360" viewBox="0 0 320 360"
-        role="img" aria-label="Zed Zipper">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#DCEBFA"/>
-          <stop offset="100%" stop-color="#FFFFFF"/>
-        </linearGradient>
-      </defs>
-      <rect width="320" height="360" rx="28" fill="url(#bg)"/>
-      <circle cx="160" cy="160" r="133" fill="#FFFFFF" opacity="0.28"/>
-      
-    <path d="M75 345 Q77 269 160 264 Q243 269 245 345 Z"
-          fill="#527FA8"/>
-    <path d="M137 245 L137 285 L183 285 L183 245"
-          fill="#C98773"/>
-    <ellipse cx="160" cy="164" rx="75" ry="91"
-             fill="#C98773" stroke="#805C55" stroke-width="2"/>
+        width="256" height="256" viewBox="0 0 256 256">
+
+        <title>Zed Zipper</title>
+
+        <rect width="256" height="256" rx="24"
+            fill="#EAE7F5"/>
+
+        
+    <path d="
+        M65 256
+        Q69 207 104 199
+        L152 199
+        Q187 207 191 256 Z"
+        fill="#527A91"/>
+    <path d="
+        M109 190 L147 190
+        L147 220 Q128 235 109 220 Z"
+        fill="#A9684F"/>
     
-      
-      
-        <path d="M88 125 L75 63 L111 91 L128 38 L151 89
-                 L180 43 L184 98 L225 65 L211 137
-                 Q160 85 88 125 Z" fill="#344E78"/>
+
         
-      
-      
-      
-    <ellipse cx="130" cy="158" rx="6" ry="8" fill="#30283B"/>
-    <ellipse cx="190" cy="158" rx="6" ry="8" fill="#30283B"/>
-    <path d="M116 143 Q130 135 144 143" fill="none"
-          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
-    <path d="M176 143 Q190 135 204 143" fill="none"
-          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
-    <path d="M145 207 Q160 218 175 207" fill="none"
-          stroke="#9B5555" stroke-width="4" stroke-linecap="round"/>
+
+        
+    <ellipse cx="62" cy="133" rx="13" ry="21"
+        fill="#A9684F"/>
+    <ellipse cx="194" cy="133" rx="13" ry="21"
+        fill="#A9684F"/>
+
+    <ellipse cx="128" cy="127" rx="65" ry="83"
+        fill="#A9684F" stroke="#754D3D" stroke-width="2"/>
+
+    <path d="M99 126 Q109 118 119 126"
+        fill="none" stroke="#49382F" stroke-width="4"
+        stroke-linecap="round"/>
+    <path d="M137 126 Q147 118 157 126"
+        fill="none" stroke="#49382F" stroke-width="4"
+        stroke-linecap="round"/>
+
+    <circle cx="109" cy="137" r="4" fill="#263238"/>
+    <circle cx="147" cy="137" r="4" fill="#263238"/>
+
+    <path d="M128 139 L122 157 Q128 161 134 157"
+        fill="none" stroke="#A9684F" stroke-width="2.5"
+        stroke-linecap="round"/>
+
+    <path d="M111 173 Q128 184 145 173"
+        fill="none" stroke="#8E4D4D" stroke-width="3"
+        stroke-linecap="round"/>
     
-      
-      
-        <rect x="101" y="137" width="59" height="43" rx="8"
-              fill="#29252B" stroke="#17151A" stroke-width="3"/>
-        <path d="M102 140 L82 118 M158 140 L181 118"
-              stroke="#29252B" stroke-width="5"/>
+
         
-      
-      
-      
-      
-        <circle cx="78" cy="191" r="8" fill="#F4C542"
-                stroke="#9C7222" stroke-width="2"/>
-        <circle cx="242" cy="191" r="8" fill="#F4C542"
-                stroke="#9C7222" stroke-width="2"/>
+        <path d="
+            M105 76
+            Q96 48 111 15
+            Q128 3 145 15
+            Q160 48 151 76
+            Q128 65 105 76 Z"
+            fill="#315B78" stroke="#263238" stroke-width="3"/>
         
-      
-      
+
+        
+        <circle cx="62" cy="139" r="7"
+            fill="#F5C84C" stroke="#9B7622" stroke-width="2"/>
+        <circle cx="194" cy="139" r="7"
+            fill="#F5C84C" stroke="#9B7622" stroke-width="2"/>
+        
+
+        <path d="M132 101 Q155 91 178 106
+            L171 137 Q150 146 133 132 Z"
+            fill="#263238" stroke="#111820" stroke-width="3"/>
+        <path d="M132 111 L73 91"
+            stroke="#263238" stroke-width="4" fill="none"/>
+        
+
     </svg>

@@ -1,58 +1,90 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-        width="320" height="360" viewBox="0 0 320 360"
-        role="img" aria-label="Nova Noodle">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#DDF1F4"/>
-          <stop offset="100%" stop-color="#FFFFFF"/>
-        </linearGradient>
-      </defs>
-      <rect width="320" height="360" rx="28" fill="url(#bg)"/>
-      <circle cx="160" cy="160" r="133" fill="#FFFFFF" opacity="0.28"/>
-      
-    <path d="M75 345 Q77 269 160 264 Q243 269 245 345 Z"
-          fill="#527FA8"/>
-    <path d="M137 245 L137 285 L183 285 L183 245"
-          fill="#E8B18D"/>
-    <ellipse cx="160" cy="164" rx="75" ry="91"
-             fill="#E8B18D" stroke="#805C55" stroke-width="2"/>
+        width="256" height="256" viewBox="0 0 256 256">
+
+        <title>Nova Noodle</title>
+
+        <rect width="256" height="256" rx="24"
+            fill="#E9F1E4"/>
+
+        
+    <path d="
+        M65 256
+        Q69 207 104 199
+        L152 199
+        Q187 207 191 256 Z"
+        fill="#527A91"/>
+    <path d="
+        M109 190 L147 190
+        L147 220 Q128 235 109 220 Z"
+        fill="#D99B75"/>
     
-      
-      
-        <path d="M82 143
-                 C48 100 77 54 111 73
-                 C119 35 166 42 174 73
-                 C218 47 242 99 215 133
-                 L210 168 L91 168 Z"
-              fill="#315B78"/>
+
         
-      
-      
-      
-    <ellipse cx="130" cy="158" rx="6" ry="8" fill="#30283B"/>
-    <ellipse cx="190" cy="158" rx="6" ry="8" fill="#30283B"/>
-    <path d="M116 143 Q130 135 144 143" fill="none"
-          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
-    <path d="M176 143 Q190 135 204 143" fill="none"
-          stroke="#49332F" stroke-width="4" stroke-linecap="round"/>
-    <path d="M145 207 Q160 218 175 207" fill="none"
-          stroke="#9B5555" stroke-width="4" stroke-linecap="round"/>
+        <path d="
+            M65 111
+            Q53 42 128 35
+            Q203 42 191 111
+            L187 207
+            Q175 229 161 205
+            L157 119
+            Q128 139 99 119
+            L95 205
+            Q79 229 68 205
+            Z"
+            fill="#315B78" stroke="#263238" stroke-width="3"/>
+        
+
+        
+    <ellipse cx="62" cy="133" rx="13" ry="21"
+        fill="#D99B75"/>
+    <ellipse cx="194" cy="133" rx="13" ry="21"
+        fill="#D99B75"/>
+
+    <ellipse cx="128" cy="127" rx="65" ry="83"
+        fill="#D99B75" stroke="#754D3D" stroke-width="2"/>
+
+    <path d="M99 126 Q109 118 119 126"
+        fill="none" stroke="#49382F" stroke-width="4"
+        stroke-linecap="round"/>
+    <path d="M137 126 Q147 118 157 126"
+        fill="none" stroke="#49382F" stroke-width="4"
+        stroke-linecap="round"/>
+
+    <circle cx="109" cy="137" r="4" fill="#263238"/>
+    <circle cx="147" cy="137" r="4" fill="#263238"/>
+
+    <path d="M128 139 L122 157 Q128 161 134 157"
+        fill="none" stroke="#A9684F" stroke-width="2.5"
+        stroke-linecap="round"/>
+
+    <path d="M111 173 Q128 184 145 173"
+        fill="none" stroke="#8E4D4D" stroke-width="3"
+        stroke-linecap="round"/>
     
-      
-      
-      
-      
-      
-      
-        <circle cx="78" cy="191" r="8" fill="#F4C542"
-                stroke="#9C7222" stroke-width="2"/>
-        <circle cx="242" cy="191" r="8" fill="#F4C542"
-                stroke="#9C7222" stroke-width="2"/>
+
         
-      
-        <path d="M195 83 L205 72 L215 83 L205 94 Z"
-              fill="#F4C542" stroke="#9C7222" stroke-width="2"/>
-        <circle cx="205" cy="83" r="4" fill="#FFFFFF"/>
+        <path d="
+            M65 95
+            Q55 36 128 35
+            Q201 36 191 95
+            Q176 72 161 83
+            Q145 60 128 82
+            Q109 61 95 83
+            Q79 69 65 95 Z"
+            fill="#315B78" stroke="#263238" stroke-width="3"/>
         
-      
+
+        
+        <circle cx="62" cy="139" r="7"
+            fill="#F5C84C" stroke="#9B7622" stroke-width="2"/>
+        <circle cx="194" cy="139" r="7"
+            fill="#F5C84C" stroke="#9B7622" stroke-width="2"/>
+        
+
+        <path d="M166 75 Q181 58 192 75
+            Q181 90 166 75 Z"
+            fill="#F0C34E" stroke="#A77B20" stroke-width="2"/>
+        <circle cx="179" cy="75" r="4" fill="#FFF3C2"/>
+        
+
     </svg>

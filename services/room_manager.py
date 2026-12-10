@@ -5,15 +5,12 @@ import secrets
 from services.supabase_client import get_supabase_client
 
 
-# Characters that are easy to distinguish when reading a room code.
 ROOM_CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
 MAX_PLAYERS_PER_ROOM = 2
+VALID_DIFFICULTIES = {"easy", "medium", "hard"}
 
 
 def _validate_player_name(player_name):
-    """Validate and normalize a player's display name."""
-
     if not isinstance(player_name, str):
         raise ValueError("Player name must be text.")
 
@@ -28,9 +25,16 @@ def _validate_player_name(player_name):
     return player_name
 
 
-def _generate_room_code():
-    """Generate a six-character room code."""
+def _validate_difficulty(difficulty):
+    difficulty = str(difficulty).strip().lower()
 
+    if difficulty not in VALID_DIFFICULTIES:
+        raise ValueError("Choose Easy, Medium, or Hard difficulty.")
+
+    return difficulty
+
+
+def _generate_room_code():
     return "".join(
         secrets.choice(ROOM_CODE_CHARACTERS)
         for _ in range(6)
@@ -38,32 +42,30 @@ def _generate_room_code():
 
 
 def _generate_player_token():
-    """Generate a private, unpredictable player token."""
-
     return secrets.token_urlsafe(32)
 
 
 def _hash_token(token):
-    """Store only the SHA-256 hash of a player token."""
-
     return hashlib.sha256(
         token.encode("utf-8")
     ).hexdigest()
 
 
-def create_room(player_name):
+def create_room(player_name, difficulty="medium", auth_user_id=None):
     """
-    Create a new room and register its host.
+    Create a room and register its host.
 
-    Returns the room code and the host's private token.
+    auth_user_id:
+        Supabase Auth user ID for registered users.
+        None for guest users.
     """
 
     player_name = _validate_player_name(player_name)
+    difficulty = _validate_difficulty(difficulty)
 
     client = get_supabase_client()
 
-    room_id = None
-
+    # Generate a unique room code.
     for _ in range(10):
         room_code = _generate_room_code()
 
@@ -81,12 +83,16 @@ def create_room(player_name):
             "Could not generate a unique room code. Please try again."
         )
 
+    # Create the room.
     room_result = (
         client.table("game_rooms")
         .insert({
             "room_code": room_code,
             "status": "waiting",
-            "game_state": {}
+            "game_state": {
+                "round_number": 1,
+                "difficulty": difficulty
+            }
         })
         .execute()
     )
@@ -100,13 +106,15 @@ def create_room(player_name):
     player_token = _generate_player_token()
 
     try:
+        # Register the host.
         player_result = (
             client.table("room_players")
             .insert({
                 "room_id": room_id,
                 "player_name": player_name,
                 "token_hash": _hash_token(player_token),
-                "is_host": True
+                "is_host": True,
+                "auth_user_id": auth_user_id
             })
             .execute()
         )
@@ -122,10 +130,12 @@ def create_room(player_name):
             "player_id": player["id"],
             "player_name": player_name,
             "token": player_token,
-            "is_host": True
+            "is_host": True,
+            "difficulty": difficulty
         }
 
     except Exception:
+        # Remove the room if host registration fails.
         client.table("game_rooms").delete().eq(
             "id", room_id
         ).execute()
@@ -133,11 +143,13 @@ def create_room(player_name):
         raise
 
 
-def join_room(room_code, player_name):
+def join_room(room_code, player_name, auth_user_id=None):
     """
     Join an existing waiting room.
 
-    A maximum of two players is allowed.
+    auth_user_id:
+        Supabase Auth user ID for registered users.
+        None for guest users.
     """
 
     player_name = _validate_player_name(player_name)
@@ -154,7 +166,7 @@ def join_room(room_code, player_name):
 
     room_result = (
         client.table("game_rooms")
-        .select("id, room_code, status")
+        .select("id, room_code, status, game_state")
         .eq("room_code", room_code)
         .execute()
     )
@@ -165,7 +177,9 @@ def join_room(room_code, player_name):
     room = room_result.data[0]
 
     if room["status"] != "waiting":
-        raise ValueError("This room is no longer accepting players.")
+        raise ValueError(
+            "This room is no longer accepting players."
+        )
 
     players_result = (
         client.table("room_players")
@@ -185,7 +199,8 @@ def join_room(room_code, player_name):
             "room_id": room["id"],
             "player_name": player_name,
             "token_hash": _hash_token(player_token),
-            "is_host": False
+            "is_host": False,
+            "auth_user_id": auth_user_id
         })
         .execute()
     )
@@ -195,21 +210,28 @@ def join_room(room_code, player_name):
 
     player = player_result.data[0]
 
+    game_state = room.get("game_state") or {}
+    difficulty = game_state.get("difficulty", "medium")
+
+    if difficulty not in VALID_DIFFICULTIES:
+        difficulty = "medium"
+
     return {
         "room_id": room["id"],
         "room_code": room["room_code"],
         "player_id": player["id"],
         "player_name": player_name,
         "token": player_token,
-        "is_host": False
+        "is_host": False,
+        "difficulty": difficulty
     }
 
 
 def get_player_room(room_code, player_token):
     """
-    Verify a player's token and return safe room information.
+    Verify a player's room access using the hashed private token.
 
-    Secret character IDs and token hashes are not returned.
+    The raw token and secret character are never returned.
     """
 
     if not room_code or not player_token:
@@ -220,9 +242,8 @@ def get_player_room(room_code, player_token):
     room_result = (
         client.table("game_rooms")
         .select(
-            "id, room_code, status, current_turn, "
-            "winner_player_id, created_at, updated_at, "
-            "expires_at, game_state"
+            "id, room_code, status, current_turn, winner_player_id, "
+            "created_at, updated_at, expires_at, game_state"
         )
         .eq("room_code", room_code.strip().upper())
         .execute()
@@ -236,9 +257,16 @@ def get_player_room(room_code, player_token):
     game_state = room.pop("game_state", None) or {}
 
     try:
-        round_number = int(game_state.get("round_number", 1))
+        round_number = int(
+            game_state.get("round_number", 1)
+        )
     except (TypeError, ValueError):
         round_number = 1
+
+    difficulty = game_state.get("difficulty", "medium")
+
+    if difficulty not in VALID_DIFFICULTIES:
+        difficulty = "medium"
 
     player_result = (
         client.table("room_players")
@@ -255,7 +283,7 @@ def get_player_room(room_code, player_token):
 
     player = player_result.data[0]
 
-    # Never return the stored token hash.
+    # Never expose the stored token hash.
     player.pop("token_hash", None)
 
     players_result = (
@@ -268,6 +296,7 @@ def get_player_room(room_code, player_token):
     return {
         "room": room,
         "round_number": round_number,
+        "difficulty": difficulty,
         "current_player": player,
         "players": players_result.data or []
     }
