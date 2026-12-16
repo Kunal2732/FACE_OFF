@@ -1,16 +1,11 @@
+
 import base64
-import copy
 import html
-from services.character_board import (
-    render_clickable_character_board,
-)
+
 import streamlit as st
 
-from services.browser_persistence import (
-    create_cookie_manager,
-    read_encrypted_cookie,
-    write_encrypted_cookie,
-    delete_cookie,
+from services.character_board import (
+    render_clickable_character_board,
 )
 
 from game.character_manager import (
@@ -56,11 +51,6 @@ st.set_page_config(
 GAME_KEY = "faceoff_game"
 SELECTED_GUESS_KEY = "faceoff_selected_guess"
 BOARD_VERSION_KEY = "faceoff_board_click_version"
-SINGLE_PLAYER_COOKIE = "faceoff_single_player_game"
-
-cookie_manager = create_cookie_manager(
-    "faceoff_single_player_cookie_manager"
-)
 
 characters = load_characters()
 questions = load_questions()
@@ -71,6 +61,7 @@ questions = load_questions()
 # ==================================================
 
 def get_character_image_html(character):
+
     image_path = get_character_image(character)
     image_bytes = image_path.read_bytes()
 
@@ -111,11 +102,13 @@ def get_character_image_html(character):
 
 
 def render_character_preview(character):
+
     if character:
         st.html(get_character_image_html(character))
 
 
 def get_character_attributes(character):
+
     attributes = []
 
     if character.get("hair_color"):
@@ -136,6 +129,7 @@ def get_character_attributes(character):
     traits = character.get("traits", [])
 
     if traits:
+
         readable_traits = [
             trait.replace("_", " ").title()
             for trait in traits
@@ -149,6 +143,7 @@ def get_character_attributes(character):
 
 
 def render_character_details(character):
+
     st.write(character.get("description", ""))
 
     for attribute in get_character_attributes(character):
@@ -159,9 +154,6 @@ def render_character_details(character):
 # RESPONSIVE CLICKABLE CHARACTER BOARD
 # ==================================================
 
-
-
-
 def render_character_board(candidates):
 
     render_clickable_character_board(
@@ -170,252 +162,6 @@ def render_character_board(candidates):
         component_key="faceoff_single_player_board",
         board_version_key=BOARD_VERSION_KEY,
         rerun_scope="app",
-    )
-
-
-# SINGLE-PLAYER BROWSER SAVE / RESTORE
-# ==================================================
-
-def save_single_player_game():
-
-    state = st.session_state.get(GAME_KEY)
-
-    if not state:
-        return
-
-    saved_state = copy.deepcopy(state)
-
-    # Store candidate IDs instead of full character dictionaries.
-    saved_state["player_candidate_ids"] = [
-        str(character["id"])
-        for character in saved_state.pop(
-            "player_candidates",
-            [],
-        )
-    ]
-
-    saved_state["ai_candidate_ids"] = [
-        str(character["id"])
-        for character in saved_state.pop(
-            "ai_candidates",
-            [],
-        )
-    ]
-
-    # Store only the pending computer question ID.
-    # This keeps the cookie smaller and avoids saving
-    # the entire question dictionary.
-    current_question = saved_state.pop(
-        "current_ai_question",
-        None,
-    )
-
-    if isinstance(current_question, dict):
-        saved_state["current_ai_question_id"] = (
-            str(current_question["id"])
-        )
-    else:
-        saved_state["current_ai_question_id"] = None
-
-    payload = {
-        "version": 3,
-        "state": saved_state,
-        "selected_guess_id": st.session_state.get(
-            SELECTED_GUESS_KEY
-        ),
-        "board_version": st.session_state.get(
-            BOARD_VERSION_KEY,
-            0,
-        ),
-    }
-
-    saved = write_encrypted_cookie(
-        cookie_manager,
-        SINGLE_PLAYER_COOKIE,
-        payload,
-    )
-
-    st.session_state["faceoff_single_save_failed"] = (
-        not saved
-    )
-
-
-def restore_single_player_game():
-
-    def restore_failed(reason):
-        st.session_state["faceoff_restore_debug"] = reason
-        return False
-
-    payload = read_encrypted_cookie(
-        SINGLE_PLAYER_COOKIE
-    )
-
-    if not isinstance(payload, dict):
-        return restore_failed(
-            "Cookie could not be read or decrypted."
-        )
-
-    if payload.get("version") not in (1, 2, 3):
-        return restore_failed(
-            f"Unsupported cookie version: {payload.get('version')}"
-        )
-
-    saved_state = payload.get("state")
-
-    if not isinstance(saved_state, dict):
-        return restore_failed(
-            "Cookie does not contain a valid game state."
-        )
-
-    saved_state = copy.deepcopy(saved_state)
-
-    # Older saved games did not contain a lives counter.
-    saved_state.setdefault("lives", 3)
-
-    character_by_id = {
-        str(character["id"]): character
-        for character in characters
-    }
-
-    player_ids = saved_state.pop(
-        "player_candidate_ids",
-        None,
-    )
-
-    ai_ids = saved_state.pop(
-        "ai_candidate_ids",
-        None,
-    )
-
-    if not isinstance(player_ids, list):
-        return restore_failed(
-            "Player candidate IDs are missing or invalid."
-        )
-
-    if not isinstance(ai_ids, list):
-        return restore_failed(
-            "Computer candidate IDs are missing or invalid."
-        )
-
-    try:
-        saved_state["player_candidates"] = [
-            character_by_id[str(character_id)]
-            for character_id in player_ids
-        ]
-
-        saved_state["ai_candidates"] = [
-            character_by_id[str(character_id)]
-            for character_id in ai_ids
-        ]
-
-    except KeyError as error:
-        return restore_failed(
-            f"A saved character ID no longer exists: {error}"
-        )
-
-    question_id = saved_state.pop(
-        "current_ai_question_id",
-        None,
-    )
-
-    if question_id is not None:
-
-        saved_state["current_ai_question"] = next(
-            (
-                question
-                for question in questions
-                if str(question["id"]) == str(question_id)
-            ),
-            None,
-        )
-
-        if saved_state["current_ai_question"] is None:
-            return restore_failed(
-                f"Computer question ID {question_id} was not found."
-            )
-
-    elif isinstance(
-        saved_state.get("current_ai_question"),
-        dict,
-    ):
-
-        old_question = saved_state["current_ai_question"]
-
-        saved_state["current_ai_question"] = next(
-            (
-                question
-                for question in questions
-                if str(question["id"]) == str(old_question.get("id"))
-            ),
-            None,
-        )
-
-    else:
-        saved_state["current_ai_question"] = None
-
-    required_keys = {
-        "user_secret_id",
-        "computer_secret_id",
-        "player_candidates",
-        "ai_candidates",
-        "player_questions_used",
-        "ai_questions_used",
-        "difficulty",
-        "round",
-        "phase",
-        "history",
-        "game_over",
-    }
-
-    if not required_keys.issubset(saved_state):
-
-        missing_keys = required_keys - set(saved_state.keys())
-
-        return restore_failed(
-            f"Missing required game-state keys: {sorted(missing_keys)}"
-        )
-
-    if (
-        not saved_state["game_over"]
-        and saved_state["phase"] == "ai_answer"
-        and saved_state["current_ai_question"] is None
-    ):
-        return restore_failed(
-            "Active game has no pending computer question."
-        )
-
-    st.session_state[GAME_KEY] = saved_state
-
-    selected_guess_id = payload.get(
-        "selected_guess_id"
-    )
-
-    if selected_guess_id is not None:
-        st.session_state[SELECTED_GUESS_KEY] = (
-            selected_guess_id
-        )
-
-    st.session_state[BOARD_VERSION_KEY] = int(
-        payload.get("board_version", 0) or 0
-    )
-
-    st.session_state.pop(
-        "faceoff_restore_debug",
-        None,
-    )
-
-    return True
-
-def clear_single_player_save():
-
-    delete_cookie(
-        cookie_manager,
-        SINGLE_PLAYER_COOKIE,
-    )
-
-    st.session_state.pop(
-        "faceoff_single_save_failed",
-        None,
     )
 
 
@@ -453,9 +199,6 @@ def start_game(user_secret_id, difficulty):
 
     st.session_state[BOARD_VERSION_KEY] = 0
 
-    # A fresh game is now active, so normal persistence can resume.
-    st.session_state["faceoff_skip_restore_until_new_game"] = False
-
 
 def reset_game():
 
@@ -471,10 +214,6 @@ def reset_game():
 
     st.session_state[BOARD_VERSION_KEY] = 0
 
-    # Keep restoration disabled until a new game is started.
-    st.session_state["faceoff_skip_restore_until_new_game"] = True
-
-    clear_single_player_save()
 
 def end_game(state, winner, message):
 
@@ -491,6 +230,7 @@ def end_game(state, winner, message):
         SELECTED_GUESS_KEY,
         None,
     )
+
 
 # ==================================================
 # COMPUTER TURN
@@ -673,6 +413,7 @@ def ask_computer_question(question_id):
         }
 
         if selected_id not in remaining_ids:
+
             st.session_state.pop(
                 SELECTED_GUESS_KEY,
                 None,
@@ -793,22 +534,35 @@ def make_player_guess(character_id):
     }
 
     if character_id not in remaining_ids:
+
         st.warning(
             "That character is no longer a possible candidate."
         )
-        st.session_state.pop(SELECTED_GUESS_KEY, None)
+
+        st.session_state.pop(
+            SELECTED_GUESS_KEY,
+            None,
+        )
+
         return
 
     if character_id == state["computer_secret_id"]:
+
         end_game(
             state,
             "Player",
             f"Correct! You identified {guessed_character['name']}!",
         )
+
         return
 
-    # An incorrect guess costs one life. The match ends on life zero.
-    state["lives"] = max(0, int(state.get("lives", 3)) - 1)
+    # An incorrect guess costs one life.
+    # The game ends when all three lives are used.
+
+    state["lives"] = max(
+        0,
+        int(state.get("lives", 3)) - 1,
+    )
 
     state["player_candidates"] = [
         character
@@ -816,15 +570,20 @@ def make_player_guess(character_id):
         if character["id"] != character_id
     ]
 
-    st.session_state.pop(SELECTED_GUESS_KEY, None)
+    st.session_state.pop(
+        SELECTED_GUESS_KEY,
+        None,
+    )
 
     if state["lives"] <= 0:
+
         end_game(
             state,
             "Computer",
             f"Your third incorrect guess was {guessed_character['name']}. "
             "You have used all 3 lives. The computer wins!",
         )
+
         return
 
     add_history(
@@ -835,6 +594,7 @@ def make_player_guess(character_id):
     )
 
     if not state["player_candidates"]:
+
         end_game(
             state,
             "Computer",
@@ -842,6 +602,7 @@ def make_player_guess(character_id):
         )
 
 
+# ==================================================
 # PAGE HEADER
 # ==================================================
 
@@ -852,38 +613,6 @@ st.write(
 )
 
 st.divider()
-
-# ==================================================
-# RESTORE ACTIVE GAME AFTER BROWSER REFRESH
-# ==================================================
-
-if GAME_KEY not in st.session_state:
-
-    skip_restore = st.session_state.get(
-        "faceoff_skip_restore_until_new_game",
-        False,
-    )
-
-    if not skip_restore:
-        restore_single_player_game()
-
-if (
-    GAME_KEY not in st.session_state
-    and st.session_state.get("faceoff_restore_debug")
-):
-    st.error(
-        "Game restoration diagnostic: "
-        + st.session_state["faceoff_restore_debug"]
-    )
-
-cookie_debug = st.session_state.get(
-    "faceoff_cookie_read_debug"
-)
-
-if cookie_debug:
-    st.error(
-        "Cookie diagnostic: " + cookie_debug
-    )
 
 
 # ==================================================
@@ -963,19 +692,6 @@ if GAME_KEY not in st.session_state:
 # ==================================================
 
 state = st.session_state[GAME_KEY]
-
-# Save the current game state during the normal page render.
-# This allows the cookie component to complete its browser update
-# during the rerun after a game action.
-save_single_player_game()
-
-if st.session_state.get("faceoff_single_save_failed"):
-
-    st.warning(
-        "The game could not be saved in the browser. "
-        "Refresh recovery may not be available."
-    )
-
 
 player_secret = get_character_by_id(
     characters,
@@ -1066,8 +782,13 @@ with status_col3:
     )
 
 with status_col4:
+
     lives = int(state.get("lives", 3))
-    st.metric("Lives", f"{'❤️' * lives}{'🖤' * (3 - lives)}")
+
+    st.metric(
+        "Lives",
+        f"{'❤️' * lives}{'🖤' * (3 - lives)}",
+    )
 
 st.divider()
 
@@ -1098,6 +819,7 @@ with st.expander("🔒 View Your Secret Character"):
             )
 
     else:
+
         st.warning("Your secret character could not be loaded.")
 
 
@@ -1130,8 +852,11 @@ if state["phase"] == "player_question":
         )
 
         if selected_category == "All Categories":
+
             category_questions = available_questions
+
         else:
+
             category_questions = [
                 question
                 for question in available_questions
@@ -1273,6 +998,7 @@ st.caption(
     "Select a portrait to choose it as your guess."
 )
 
+# Keep using the existing shared character board.
 render_character_board(
     state["player_candidates"]
 )
