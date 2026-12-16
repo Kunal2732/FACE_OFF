@@ -1,26 +1,45 @@
-
 import base64
+import copy
 import html
+from services.character_board import (
+    render_clickable_character_board,
+)
 import streamlit as st
 
-from st_clickable_images import clickable_images
+from services.browser_persistence import (
+    create_cookie_manager,
+    read_encrypted_cookie,
+    write_encrypted_cookie,
+    delete_cookie,
+)
 
-from game.character_manager import load_characters, get_character_image
+from game.character_manager import (
+    load_characters,
+    get_character_image,
+)
+
 from game.question_manager import (
     load_questions,
     get_available_questions,
-    get_question_categories
+    get_question_categories,
 )
+
 from game.game_logic import (
     filter_characters,
     get_character_by_id,
-    evaluate_question
+    evaluate_question,
 )
-from game.game_state import start_new_game, finish_game, add_history
+
+from game.game_state import (
+    start_new_game,
+    finish_game,
+    add_history,
+)
+
 from game.ai_opponent import (
     choose_best_question,
     get_suggested_questions,
-    computer_guess
+    computer_guess,
 )
 
 
@@ -31,12 +50,17 @@ from game.ai_opponent import (
 st.set_page_config(
     page_title="Single Player | FACE OFF!",
     page_icon="🎭",
-    layout="wide"
+    layout="wide",
 )
 
 GAME_KEY = "faceoff_game"
 SELECTED_GUESS_KEY = "faceoff_selected_guess"
 BOARD_VERSION_KEY = "faceoff_board_click_version"
+SINGLE_PLAYER_COOKIE = "faceoff_single_player_game"
+
+cookie_manager = create_cookie_manager(
+    "faceoff_single_player_cookie_manager"
+)
 
 characters = load_characters()
 questions = load_questions()
@@ -49,7 +73,11 @@ questions = load_questions()
 def get_character_image_html(character):
     image_path = get_character_image(character)
     image_bytes = image_path.read_bytes()
-    image_base64 = base64.b64encode(image_bytes).decode("utf-8")
+
+    image_base64 = base64.b64encode(
+        image_bytes
+    ).decode("utf-8")
+
     safe_name = html.escape(character["name"])
 
     return f"""
@@ -63,7 +91,11 @@ def get_character_image_html(character):
         <img
             src="data:image/svg+xml;base64,{image_base64}"
             alt="{safe_name}"
-            style="width:100%;display:block;border-radius:9px;"
+            style="
+                width:100%;
+                display:block;
+                border-radius:9px;
+            "
         >
         <div style="
             color:var(--text-color);
@@ -71,7 +103,9 @@ def get_character_image_html(character):
             font-weight:650;
             padding:7px 2px 2px;
             overflow-wrap:anywhere;
-        ">{safe_name}</div>
+        ">
+            {safe_name}
+        </div>
     </div>
     """
 
@@ -122,157 +156,267 @@ def render_character_details(character):
 
 
 # ==================================================
-# CLICKABLE CHARACTER BOARD
+# RESPONSIVE CLICKABLE CHARACTER BOARD
 # ==================================================
 
+
+
+
 def render_character_board(candidates):
-    """
-    Display a responsive clickable character board.
 
-    The component returns the index of the clicked image.
-    The selected character ID is stored in session state.
-    """
+    render_clickable_character_board(
+        candidates=candidates,
+        selected_guess_key=SELECTED_GUESS_KEY,
+        component_key="faceoff_single_player_board",
+        board_version_key=BOARD_VERSION_KEY,
+        rerun_scope="app",
+    )
 
-    if not candidates:
-        st.warning("No possible characters remain.")
+
+# SINGLE-PLAYER BROWSER SAVE / RESTORE
+# ==================================================
+
+def save_single_player_game():
+
+    state = st.session_state.get(GAME_KEY)
+
+    if not state:
         return
 
-    image_paths = []
-    character_names = []
+    saved_state = copy.deepcopy(state)
 
-    for character in candidates:
-
-        image_path = get_character_image(character)
-        image_bytes = image_path.read_bytes()
-
-        image_base64 = base64.b64encode(
-            image_bytes
-        ).decode("utf-8")
-
-        safe_name = html.escape(character["name"])
-
-        # Create a wrapper SVG with the character name below
-        # the original portrait.
-        card_svg = f"""
-        <svg xmlns="http://www.w3.org/2000/svg"
-             xmlns:xlink="http://www.w3.org/1999/xlink"
-             width="160"
-             height="150"
-             viewBox="0 0 160 150">
-
-            <rect
-                x="1"
-                y="1"
-                width="158"
-                height="148"
-                rx="10"
-                fill="#eeeeee"
-                stroke="#999999"
-                stroke-width="1"
-            />
-
-            <image
-                href="data:image/svg+xml;base64,{image_base64}"
-                xlink:href="data:image/svg+xml;base64,{image_base64}"
-                x="8"
-                y="4"
-                width="144"
-                height="112"
-                preserveAspectRatio="xMidYMid meet"
-            />
-
-            <text
-                x="80"
-                y="132"
-                text-anchor="middle"
-                font-family="Arial, sans-serif"
-                font-size="11"
-                font-weight="bold"
-                fill="#222222">
-                {safe_name}
-            </text>
-
-            <text
-                x="80"
-                y="144"
-                text-anchor="middle"
-                font-family="Arial, sans-serif"
-                font-size="8"
-                fill="#555555">
-                Click to guess
-            </text>
-
-        </svg>
-        """
-
-        card_base64 = base64.b64encode(
-            card_svg.encode("utf-8")
-        ).decode("utf-8")
-
-        image_paths.append(
-            f"data:image/svg+xml;base64,{card_base64}"
-        )
-
-        character_names.append(character["name"])
-
-    # Keep the component key stable during normal reruns.
-    # Change it only after a click to clear the old click result.
-    board_version = st.session_state.get(
-        BOARD_VERSION_KEY,
-        0
-    )
-
-    candidate_signature = "_".join(
+    # Store candidate IDs instead of full character dictionaries.
+    saved_state["player_candidate_ids"] = [
         str(character["id"])
-        for character in candidates
-    )
-
-    clicked_index = clickable_images(
-        paths=image_paths,
-        titles=character_names,
-        div_style={
-            "display": "flex",
-            "flex-wrap": "wrap",
-            "justify-content": "center",
-            "align-items": "center",
-            "gap": "8px",
-            "width": "100%",
-        },
-        img_style={
-            "width": "18%",
-            "min-width": "75px",
-            "max-width": "160px",
-            "height": "150px",
-            "object-fit": "contain",
-            "cursor": "pointer",
-            "border-radius": "10px",
-            "margin": "3px",
-        },
-        key=(
-            f"faceoff_clickable_board_"
-            f"{candidate_signature}_{board_version}"
+        for character in saved_state.pop(
+            "player_candidates",
+            [],
         )
+    ]
+
+    saved_state["ai_candidate_ids"] = [
+        str(character["id"])
+        for character in saved_state.pop(
+            "ai_candidates",
+            [],
+        )
+    ]
+
+    # Store only the pending computer question ID.
+    # This keeps the cookie smaller and avoids saving
+    # the entire question dictionary.
+    current_question = saved_state.pop(
+        "current_ai_question",
+        None,
     )
 
-    # The component returns -1 when no image has been clicked.
-    if (
-        isinstance(clicked_index, int)
-        and 0 <= clicked_index < len(candidates)
+    if isinstance(current_question, dict):
+        saved_state["current_ai_question_id"] = (
+            str(current_question["id"])
+        )
+    else:
+        saved_state["current_ai_question_id"] = None
+
+    payload = {
+        "version": 3,
+        "state": saved_state,
+        "selected_guess_id": st.session_state.get(
+            SELECTED_GUESS_KEY
+        ),
+        "board_version": st.session_state.get(
+            BOARD_VERSION_KEY,
+            0,
+        ),
+    }
+
+    saved = write_encrypted_cookie(
+        cookie_manager,
+        SINGLE_PLAYER_COOKIE,
+        payload,
+    )
+
+    st.session_state["faceoff_single_save_failed"] = (
+        not saved
+    )
+
+
+def restore_single_player_game():
+
+    def restore_failed(reason):
+        st.session_state["faceoff_restore_debug"] = reason
+        return False
+
+    payload = read_encrypted_cookie(
+        SINGLE_PLAYER_COOKIE
+    )
+
+    if not isinstance(payload, dict):
+        return restore_failed(
+            "Cookie could not be read or decrypted."
+        )
+
+    if payload.get("version") not in (1, 2, 3):
+        return restore_failed(
+            f"Unsupported cookie version: {payload.get('version')}"
+        )
+
+    saved_state = payload.get("state")
+
+    if not isinstance(saved_state, dict):
+        return restore_failed(
+            "Cookie does not contain a valid game state."
+        )
+
+    saved_state = copy.deepcopy(saved_state)
+
+    # Older saved games did not contain a lives counter.
+    saved_state.setdefault("lives", 3)
+
+    character_by_id = {
+        str(character["id"]): character
+        for character in characters
+    }
+
+    player_ids = saved_state.pop(
+        "player_candidate_ids",
+        None,
+    )
+
+    ai_ids = saved_state.pop(
+        "ai_candidate_ids",
+        None,
+    )
+
+    if not isinstance(player_ids, list):
+        return restore_failed(
+            "Player candidate IDs are missing or invalid."
+        )
+
+    if not isinstance(ai_ids, list):
+        return restore_failed(
+            "Computer candidate IDs are missing or invalid."
+        )
+
+    try:
+        saved_state["player_candidates"] = [
+            character_by_id[str(character_id)]
+            for character_id in player_ids
+        ]
+
+        saved_state["ai_candidates"] = [
+            character_by_id[str(character_id)]
+            for character_id in ai_ids
+        ]
+
+    except KeyError as error:
+        return restore_failed(
+            f"A saved character ID no longer exists: {error}"
+        )
+
+    question_id = saved_state.pop(
+        "current_ai_question_id",
+        None,
+    )
+
+    if question_id is not None:
+
+        saved_state["current_ai_question"] = next(
+            (
+                question
+                for question in questions
+                if str(question["id"]) == str(question_id)
+            ),
+            None,
+        )
+
+        if saved_state["current_ai_question"] is None:
+            return restore_failed(
+                f"Computer question ID {question_id} was not found."
+            )
+
+    elif isinstance(
+        saved_state.get("current_ai_question"),
+        dict,
     ):
 
-        selected_character_id = candidates[clicked_index]["id"]
+        old_question = saved_state["current_ai_question"]
 
+        saved_state["current_ai_question"] = next(
+            (
+                question
+                for question in questions
+                if str(question["id"]) == str(old_question.get("id"))
+            ),
+            None,
+        )
+
+    else:
+        saved_state["current_ai_question"] = None
+
+    required_keys = {
+        "user_secret_id",
+        "computer_secret_id",
+        "player_candidates",
+        "ai_candidates",
+        "player_questions_used",
+        "ai_questions_used",
+        "difficulty",
+        "round",
+        "phase",
+        "history",
+        "game_over",
+    }
+
+    if not required_keys.issubset(saved_state):
+
+        missing_keys = required_keys - set(saved_state.keys())
+
+        return restore_failed(
+            f"Missing required game-state keys: {sorted(missing_keys)}"
+        )
+
+    if (
+        not saved_state["game_over"]
+        and saved_state["phase"] == "ai_answer"
+        and saved_state["current_ai_question"] is None
+    ):
+        return restore_failed(
+            "Active game has no pending computer question."
+        )
+
+    st.session_state[GAME_KEY] = saved_state
+
+    selected_guess_id = payload.get(
+        "selected_guess_id"
+    )
+
+    if selected_guess_id is not None:
         st.session_state[SELECTED_GUESS_KEY] = (
-            selected_character_id
+            selected_guess_id
         )
 
-        # Change the component key so its previous click
-        # is not repeated on the next Streamlit rerun.
-        st.session_state[BOARD_VERSION_KEY] = (
-            board_version + 1
-        )
+    st.session_state[BOARD_VERSION_KEY] = int(
+        payload.get("board_version", 0) or 0
+    )
 
-        st.rerun()
+    st.session_state.pop(
+        "faceoff_restore_debug",
+        None,
+    )
+
+    return True
+
+def clear_single_player_save():
+
+    delete_cookie(
+        cookie_manager,
+        SINGLE_PLAYER_COOKIE,
+    )
+
+    st.session_state.pop(
+        "faceoff_single_save_failed",
+        None,
+    )
 
 
 # ==================================================
@@ -283,7 +427,7 @@ def start_game(user_secret_id, difficulty):
 
     state = start_new_game(
         user_secret_id,
-        characters
+        characters,
     )
 
     state["player_candidates"] = characters.copy()
@@ -293,48 +437,60 @@ def start_game(user_secret_id, difficulty):
     state["ai_questions_used"] = []
 
     state["difficulty"] = difficulty
+    state["lives"] = 3
     state["round"] = 1
     state["phase"] = "player_question"
     state["current_ai_question"] = None
+    state["game_over"] = False
+    state["winner"] = None
 
     st.session_state[GAME_KEY] = state
 
     st.session_state.pop(
         SELECTED_GUESS_KEY,
-        None
+        None,
     )
 
     st.session_state[BOARD_VERSION_KEY] = 0
+
+    # A fresh game is now active, so normal persistence can resume.
+    st.session_state["faceoff_skip_restore_until_new_game"] = False
 
 
 def reset_game():
 
     st.session_state.pop(
         GAME_KEY,
-        None
+        None,
     )
 
     st.session_state.pop(
         SELECTED_GUESS_KEY,
-        None
+        None,
     )
 
     st.session_state[BOARD_VERSION_KEY] = 0
 
+    # Keep restoration disabled until a new game is started.
+    st.session_state["faceoff_skip_restore_until_new_game"] = True
+
+    clear_single_player_save()
 
 def end_game(state, winner, message):
 
     finish_game(
         state,
         winner,
-        message
+        message,
     )
+
+    state["phase"] = "game_over"
+    state["current_ai_question"] = None
 
     st.session_state.pop(
         SELECTED_GUESS_KEY,
-        None
+        None,
     )
-
 
 # ==================================================
 # COMPUTER TURN
@@ -350,7 +506,7 @@ def computer_turn(state):
         end_game(
             state,
             "Player",
-            "The computer eliminated every candidate. You win!"
+            "The computer eliminated every candidate. You win!",
         )
 
         return
@@ -359,13 +515,16 @@ def computer_turn(state):
 
         guessed_character = state["ai_candidates"][0]
 
-        if guessed_character["id"] == state["user_secret_id"]:
+        if (
+            guessed_character["id"]
+            == state["user_secret_id"]
+        ):
 
             end_game(
                 state,
                 "Computer",
                 f"The computer correctly identified "
-                f"{guessed_character['name']}!"
+                f"{guessed_character['name']}!",
             )
 
         else:
@@ -373,7 +532,7 @@ def computer_turn(state):
             end_game(
                 state,
                 "Player",
-                "The computer's final candidate was incorrect. You win!"
+                "The computer's final candidate was incorrect. You win!",
             )
 
         return
@@ -382,7 +541,7 @@ def computer_turn(state):
         state["ai_candidates"],
         questions,
         state["ai_questions_used"],
-        difficulty=state["difficulty"]
+        difficulty=state["difficulty"],
     )
 
     if selected_question is None:
@@ -396,18 +555,21 @@ def computer_turn(state):
             end_game(
                 state,
                 "Player",
-                "The computer could not make a guess. You win!"
+                "The computer could not make a guess. You win!",
             )
 
             return
 
-        if guessed_character["id"] == state["user_secret_id"]:
+        if (
+            guessed_character["id"]
+            == state["user_secret_id"]
+        ):
 
             end_game(
                 state,
                 "Computer",
                 f"The computer guessed correctly: "
-                f"{guessed_character['name']}!"
+                f"{guessed_character['name']}!",
             )
 
         else:
@@ -415,8 +577,9 @@ def computer_turn(state):
             end_game(
                 state,
                 "Player",
-                f"The computer guessed {guessed_character['name']}, "
-                "which was incorrect. You win!"
+                f"The computer guessed "
+                f"{guessed_character['name']}, "
+                "which was incorrect. You win!",
             )
 
         return
@@ -431,7 +594,7 @@ def computer_turn(state):
 
     add_history(
         state,
-        f"Computer asks: {selected_question['question']}"
+        f"Computer asks: {selected_question['question']}",
     )
 
 
@@ -445,10 +608,11 @@ def ask_computer_question(question_id):
 
     selected_question = next(
         (
-            question for question in questions
+            question
+            for question in questions
             if question["id"] == question_id
         ),
-        None
+        None,
     )
 
     if selected_question is None:
@@ -461,7 +625,7 @@ def ask_computer_question(question_id):
 
     computer_character = get_character_by_id(
         characters,
-        state["computer_secret_id"]
+        state["computer_secret_id"],
     )
 
     if computer_character is None:
@@ -469,33 +633,34 @@ def ask_computer_question(question_id):
         end_game(
             state,
             "Player",
-            "The computer's secret character could not be loaded."
+            "The computer's secret character could not be loaded.",
         )
 
         return
 
     answer = evaluate_question(
         computer_character,
-        selected_question
+        selected_question,
     )
 
     state["player_candidates"] = filter_characters(
         state["player_candidates"],
         selected_question,
-        answer
+        answer,
     )
 
-    state["player_questions_used"].append(question_id)
+    state["player_questions_used"].append(
+        question_id
+    )
 
     answer_text = "Yes" if answer else "No"
 
     add_history(
         state,
         f"You asked: {selected_question['question']} — "
-        f"Computer answered: {answer_text}"
+        f"Computer answered: {answer_text}",
     )
 
-    # Clear the selected guess if that character was eliminated.
     selected_id = st.session_state.get(
         SELECTED_GUESS_KEY
     )
@@ -508,10 +673,9 @@ def ask_computer_question(question_id):
         }
 
         if selected_id not in remaining_ids:
-
             st.session_state.pop(
                 SELECTED_GUESS_KEY,
-                None
+                None,
             )
 
     computer_turn(state)
@@ -534,7 +698,7 @@ def submit_computer_answer(answer):
 
     player_secret = get_character_by_id(
         characters,
-        state["user_secret_id"]
+        state["user_secret_id"],
     )
 
     if player_secret is None:
@@ -542,14 +706,14 @@ def submit_computer_answer(answer):
         end_game(
             state,
             "Computer",
-            "Your secret character could not be loaded."
+            "Your secret character could not be loaded.",
         )
 
         return
 
     actual_answer = evaluate_question(
         player_secret,
-        selected_question
+        selected_question,
     )
 
     if actual_answer != answer:
@@ -563,14 +727,14 @@ def submit_computer_answer(answer):
     state["ai_candidates"] = filter_characters(
         state["ai_candidates"],
         selected_question,
-        answer
+        answer,
     )
 
     answer_text = "Yes" if answer else "No"
 
     add_history(
         state,
-        f"You answered the computer's question: {answer_text}"
+        f"You answered the computer's question: {answer_text}",
     )
 
     state["current_ai_question"] = None
@@ -580,7 +744,7 @@ def submit_computer_answer(answer):
         end_game(
             state,
             "Player",
-            "The computer eliminated every candidate. You win!"
+            "The computer eliminated every candidate. You win!",
         )
 
         return
@@ -589,13 +753,16 @@ def submit_computer_answer(answer):
 
         guessed_character = state["ai_candidates"][0]
 
-        if guessed_character["id"] == state["user_secret_id"]:
+        if (
+            guessed_character["id"]
+            == state["user_secret_id"]
+        ):
 
             end_game(
                 state,
                 "Computer",
                 f"The computer identified your character: "
-                f"{guessed_character['name']}!"
+                f"{guessed_character['name']}!",
             )
 
             return
@@ -614,7 +781,7 @@ def make_player_guess(character_id):
 
     guessed_character = get_character_by_id(
         characters,
-        character_id
+        character_id,
     )
 
     if guessed_character is None:
@@ -626,37 +793,55 @@ def make_player_guess(character_id):
     }
 
     if character_id not in remaining_ids:
-
         st.warning(
             "That character is no longer a possible candidate."
         )
-
-        st.session_state.pop(
-            SELECTED_GUESS_KEY,
-            None
-        )
-
+        st.session_state.pop(SELECTED_GUESS_KEY, None)
         return
 
     if character_id == state["computer_secret_id"]:
-
         end_game(
             state,
             "Player",
-            f"Correct! You identified {guessed_character['name']}!"
+            f"Correct! You identified {guessed_character['name']}!",
         )
+        return
 
-    else:
+    # An incorrect guess costs one life. The match ends on life zero.
+    state["lives"] = max(0, int(state.get("lives", 3)) - 1)
 
+    state["player_candidates"] = [
+        character
+        for character in state["player_candidates"]
+        if character["id"] != character_id
+    ]
+
+    st.session_state.pop(SELECTED_GUESS_KEY, None)
+
+    if state["lives"] <= 0:
         end_game(
             state,
             "Computer",
-            f"Your guess, {guessed_character['name']}, was incorrect. "
-            "The computer wins!"
+            f"Your third incorrect guess was {guessed_character['name']}. "
+            "You have used all 3 lives. The computer wins!",
+        )
+        return
+
+    add_history(
+        state,
+        f"Incorrect guess: {guessed_character['name']}. "
+        f"You have {state['lives']} "
+        f"{'life' if state['lives'] == 1 else 'lives'} remaining.",
+    )
+
+    if not state["player_candidates"]:
+        end_game(
+            state,
+            "Computer",
+            "No possible characters remain on your board. The computer wins.",
         )
 
 
-# ==================================================
 # PAGE HEADER
 # ==================================================
 
@@ -667,6 +852,38 @@ st.write(
 )
 
 st.divider()
+
+# ==================================================
+# RESTORE ACTIVE GAME AFTER BROWSER REFRESH
+# ==================================================
+
+if GAME_KEY not in st.session_state:
+
+    skip_restore = st.session_state.get(
+        "faceoff_skip_restore_until_new_game",
+        False,
+    )
+
+    if not skip_restore:
+        restore_single_player_game()
+
+if (
+    GAME_KEY not in st.session_state
+    and st.session_state.get("faceoff_restore_debug")
+):
+    st.error(
+        "Game restoration diagnostic: "
+        + st.session_state["faceoff_restore_debug"]
+    )
+
+cookie_debug = st.session_state.get(
+    "faceoff_cookie_read_debug"
+)
+
+if cookie_debug:
+    st.error(
+        "Cookie diagnostic: " + cookie_debug
+    )
 
 
 # ==================================================
@@ -686,7 +903,7 @@ if GAME_KEY not in st.session_state:
             "Easy uses basic questions. Medium adds more attributes. "
             "Hard includes all available questions."
         ),
-        key="single_player_difficulty"
+        key="single_player_difficulty",
     )
 
     st.divider()
@@ -701,11 +918,12 @@ if GAME_KEY not in st.session_state:
     selected_character_name = st.selectbox(
         "Select your character",
         [character["name"] for character in characters],
-        key="single_player_secret"
+        key="single_player_secret",
     )
 
     selected_character = next(
-        character for character in characters
+        character
+        for character in characters
         if character["name"] == selected_character_name
     )
 
@@ -718,9 +936,7 @@ if GAME_KEY not in st.session_state:
 
         st.markdown("### Your secret character")
 
-        render_character_details(
-            selected_character
-        )
+        render_character_details(selected_character)
 
         st.info(
             "Remember: do not reveal your character to the computer."
@@ -729,12 +945,12 @@ if GAME_KEY not in st.session_state:
         if st.button(
             "Start New Game",
             type="primary",
-            use_container_width=True
+            width="stretch",
         ):
 
             start_game(
                 selected_character["id"],
-                difficulty
+                difficulty,
             )
 
             st.rerun()
@@ -748,14 +964,27 @@ if GAME_KEY not in st.session_state:
 
 state = st.session_state[GAME_KEY]
 
+# Save the current game state during the normal page render.
+# This allows the cookie component to complete its browser update
+# during the rerun after a game action.
+save_single_player_game()
+
+if st.session_state.get("faceoff_single_save_failed"):
+
+    st.warning(
+        "The game could not be saved in the browser. "
+        "Refresh recovery may not be available."
+    )
+
+
 player_secret = get_character_by_id(
     characters,
-    state["user_secret_id"]
+    state["user_secret_id"],
 )
 
 computer_secret = get_character_by_id(
     characters,
-    state["computer_secret_id"]
+    state["computer_secret_id"],
 )
 
 
@@ -769,12 +998,13 @@ if state["game_over"]:
 
     if state["winner"] == "Player":
         st.success("You won the game!")
-
     else:
         st.error("The computer won this game.")
 
     st.write(
-        state["history"][-1] if state["history"] else ""
+        state["history"][-1]
+        if state["history"]
+        else ""
     )
 
     result_col1, result_col2 = st.columns(2)
@@ -783,9 +1013,7 @@ if state["game_over"]:
 
         st.markdown("### Your secret character")
 
-        render_character_preview(
-            player_secret
-        )
+        render_character_preview(player_secret)
 
         if player_secret:
             render_character_details(player_secret)
@@ -794,9 +1022,7 @@ if state["game_over"]:
 
         st.markdown("### Computer's secret character")
 
-        render_character_preview(
-            computer_secret
-        )
+        render_character_preview(computer_secret)
 
         if computer_secret:
             render_character_details(computer_secret)
@@ -804,7 +1030,7 @@ if state["game_over"]:
     if st.button(
         "Play Again",
         type="primary",
-        use_container_width=True
+        width="stretch",
     ):
 
         reset_game()
@@ -822,7 +1048,7 @@ if state["game_over"]:
 # GAME STATUS
 # ==================================================
 
-status_col1, status_col2, status_col3 = st.columns(3)
+status_col1, status_col2, status_col3, status_col4 = st.columns(4)
 
 with status_col1:
     st.metric("Round", state["round"])
@@ -830,14 +1056,18 @@ with status_col1:
 with status_col2:
     st.metric(
         "Your remaining candidates",
-        len(state["player_candidates"])
+        len(state["player_candidates"]),
     )
 
 with status_col3:
     st.metric(
         "Difficulty",
-        state["difficulty"].capitalize()
+        state["difficulty"].capitalize(),
     )
+
+with status_col4:
+    lives = int(state.get("lives", 3))
+    st.metric("Lives", f"{'❤️' * lives}{'🖤' * (3 - lives)}")
 
 st.divider()
 
@@ -861,9 +1091,7 @@ with st.expander("🔒 View Your Secret Character"):
                 f"### {player_secret['name']}"
             )
 
-            render_character_details(
-                player_secret
-            )
+            render_character_details(player_secret)
 
             st.success(
                 "Your secret character is visible only on your screen."
@@ -886,7 +1114,7 @@ if state["phase"] == "player_question":
 
     available_questions = get_available_questions(
         used_question_ids=state["player_questions_used"],
-        difficulty=state["difficulty"]
+        difficulty=state["difficulty"],
     )
 
     if available_questions:
@@ -898,29 +1126,26 @@ if state["phase"] == "player_question":
         selected_category = st.selectbox(
             "Question Category",
             categories,
-            key="single_player_question_category"
+            key="single_player_question_category",
         )
 
         if selected_category == "All Categories":
-
             category_questions = available_questions
-
         else:
-
             category_questions = [
                 question
                 for question in available_questions
                 if question.get("category") == selected_category
             ]
 
-        # SMART SUGGESTIONS
+        # SMART QUESTION SUGGESTIONS
 
         suggestions = get_suggested_questions(
             state["player_candidates"],
             questions,
             state["player_questions_used"],
             difficulty=state["difficulty"],
-            limit=3
+            limit=3,
         )
 
         if suggestions:
@@ -953,7 +1178,7 @@ if state["phase"] == "player_question":
                             f"smart_question_{question['id']}_"
                             f"{state['round']}"
                         ),
-                        use_container_width=True
+                        width="stretch",
                     ):
 
                         ask_computer_question(
@@ -976,13 +1201,13 @@ if state["phase"] == "player_question":
                 "Predefined Yes/No Questions",
                 category_questions,
                 format_func=lambda question: question["question"],
-                key="player_question_select"
+                key="player_question_select",
             )
 
             if st.button(
                 "Ask Computer",
                 type="primary",
-                use_container_width=True
+                width="stretch",
             ):
 
                 ask_computer_question(
@@ -1018,13 +1243,13 @@ elif state["phase"] == "ai_answer":
         "Choose your answer:",
         ["Yes", "No"],
         horizontal=True,
-        key="computer_question_answer"
+        key="computer_question_answer",
     )
 
     if st.button(
         "Submit Answer",
         type="primary",
-        use_container_width=True
+        width="stretch",
     ):
 
         submit_computer_answer(
@@ -1038,14 +1263,14 @@ st.divider()
 
 
 # ==================================================
-# SINGLE CLICKABLE CHARACTER BOARD
+# CHARACTER BOARD
 # ==================================================
 
 st.subheader("🎭 Your Character Board")
 
 st.caption(
     f"{len(state['player_candidates'])} possible characters remaining. "
-    "Click a portrait to select it as your guess."
+    "Select a portrait to choose it as your guess."
 )
 
 render_character_board(
@@ -1070,7 +1295,7 @@ if selected_guess_id not in remaining_ids:
 
     st.session_state.pop(
         SELECTED_GUESS_KEY,
-        None
+        None,
     )
 
     selected_guess_id = None
@@ -1080,7 +1305,7 @@ if selected_guess_id is not None:
 
     selected_character = get_character_by_id(
         characters,
-        selected_guess_id
+        selected_guess_id,
     )
 
     if selected_character:
@@ -1118,7 +1343,7 @@ if selected_guess_id is not None:
                 if st.button(
                     "Confirm Guess",
                     type="primary",
-                    use_container_width=True
+                    width="stretch",
                 ):
 
                     make_player_guess(
@@ -1131,12 +1356,12 @@ if selected_guess_id is not None:
 
                 if st.button(
                     "Cancel",
-                    use_container_width=True
+                    width="stretch",
                 ):
 
                     st.session_state.pop(
                         SELECTED_GUESS_KEY,
-                        None
+                        None,
                     )
 
                     st.rerun()

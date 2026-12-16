@@ -304,6 +304,7 @@ else:
         "Create Account"
     ])
 
+    
     # ----------------------------------------------
     # SIGN IN
     # ----------------------------------------------
@@ -345,17 +346,32 @@ else:
                         login_password
                     )
 
-                    st.success(
-                        "Login successful!"
-                    )
+                    st.session_state["faceoff_login_pending"] = True
 
-                    st.rerun()
+                except Exception as exc:
 
-                except Exception:
                     st.error(
-                        "Login failed. Check your email and "
-                        "password, then try again."
+                        f"Login failed: {type(exc).__name__}: {exc}"
                     )
+
+        if st.session_state.get("faceoff_login_pending"):
+
+            st.success(
+                "Login successful! Your session is being saved."
+            )
+
+            if st.button(
+                "Continue to FACE OFF!",
+                use_container_width=True
+            ):
+
+                st.session_state.pop(
+                    "faceoff_login_pending",
+                    None
+                )
+
+                st.rerun()
+
 
     # ----------------------------------------------
     # REGISTER

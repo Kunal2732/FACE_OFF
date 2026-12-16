@@ -5,3 +5,4 @@ python-dotenv==1.2.4
 st-clickable-images
 extra-streamlit-components
 cryptography
+st-click-detector==0.1.3

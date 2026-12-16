@@ -1,8 +1,9 @@
-
 import base64
 import html
 from pathlib import Path
-from st_clickable_images import clickable_images
+from services.character_board import (
+    render_clickable_character_board,
+)
 import streamlit as st
 
 from game.character_manager import load_characters, get_character_image
@@ -14,6 +15,10 @@ from game.question_manager import (
 from game.ai_opponent import get_suggested_questions
 
 from services.auth_manager import get_current_user, get_profile
+from services.browser_persistence import (
+    create_cookie_manager, read_encrypted_cookie,
+    write_encrypted_cookie, delete_cookie,
+)
 
 from services.room_manager import (
     create_room,
@@ -43,6 +48,9 @@ st.set_page_config(
 )
 
 SESSION_KEY = "faceoff_online_session"
+ROOM_COOKIE_NAME = "faceoff_online_room_session"
+
+cookie_manager = create_cookie_manager("faceoff_online_room_cookie_manager")
 
 characters = load_characters()
 questions = load_questions()
@@ -345,170 +353,26 @@ def render_character_details(character):
         st.write(" · ".join(attributes))
 
 
+
 def render_character_board(
     candidates,
     round_number,
     selected_guess_key,
 ):
-    """
-    Display a responsive, clickable character board.
-    Uses the same clickable-images component as Single Player.
-    """
-
-    if not candidates:
-        st.warning("No possible characters remain.")
-        return
-
-    st.caption(
-        "Click a character portrait to select it as your guess."
-    )
-
-    image_paths = []
-    character_names = []
-
-    for character in candidates:
-        image_path = get_character_image(character)
-
-        if not image_path:
-            continue
-
-        image_bytes = Path(image_path).read_bytes()
-
-        image_base64 = base64.b64encode(
-            image_bytes
-        ).decode("utf-8")
-
-        safe_name = html.escape(
-            str(character["name"])
-        )
-
-        card_svg = f"""
-        <svg xmlns="http://www.w3.org/2000/svg"
-             xmlns:xlink="http://www.w3.org/1999/xlink"
-             width="160"
-             height="150"
-             viewBox="0 0 160 150">
-
-            <rect
-                x="1"
-                y="1"
-                width="158"
-                height="148"
-                rx="10"
-                fill="#eeeeee"
-                stroke="#999999"
-                stroke-width="1"
-            />
-
-            <image
-                href="data:image/svg+xml;base64,{image_base64}"
-                xlink:href="data:image/svg+xml;base64,{image_base64}"
-                x="8"
-                y="4"
-                width="144"
-                height="112"
-                preserveAspectRatio="xMidYMid meet"
-            />
-
-            <text
-                x="80"
-                y="132"
-                text-anchor="middle"
-                font-family="Arial, sans-serif"
-                font-size="11"
-                font-weight="bold"
-                fill="#222222">
-                {safe_name}
-            </text>
-
-            <text
-                x="80"
-                y="144"
-                text-anchor="middle"
-                font-family="Arial, sans-serif"
-                font-size="8"
-                fill="#555555">
-                Click to guess
-            </text>
-
-        </svg>
-        """
-
-        card_base64 = base64.b64encode(
-            card_svg.encode("utf-8")
-        ).decode("utf-8")
-
-        image_paths.append(
-            f"data:image/svg+xml;base64,{card_base64}"
-        )
-
-        character_names.append(character["name"])
-
-    if not image_paths:
-        st.warning("No character portraits could be loaded.")
-        return
-
-    candidate_signature = "_".join(
-        str(character["id"])
-        for character in candidates
-    )
 
     board_version_key = (
         f"online_board_click_version_{round_number}"
     )
 
-    board_version = st.session_state.get(
-        board_version_key,
-        0,
-    )
-
-    clicked_index = clickable_images(
-        paths=image_paths,
-        titles=character_names,
-        div_style={
-            "display": "flex",
-            "flex-wrap": "wrap",
-            "justify-content": "center",
-            "align-items": "center",
-            "gap": "8px",
-            "width": "100%",
-        },
-        img_style={
-            "width": "18%",
-            "min-width": "75px",
-            "max-width": "160px",
-            "height": "150px",
-            "object-fit": "contain",
-            "cursor": "pointer",
-            "border-radius": "10px",
-            "margin": "3px",
-        },
-        key=(
-            f"online_clickable_board_"
-            f"{round_number}_"
-            f"{candidate_signature}_"
-            f"{board_version}"
+    render_clickable_character_board(
+        candidates=candidates,
+        selected_guess_key=selected_guess_key,
+        component_key=(
+            f"faceoff_online_board_{round_number}"
         ),
+        board_version_key=board_version_key,
+        rerun_scope="fragment",
     )
-
-    if (
-        isinstance(clicked_index, int)
-        and 0 <= clicked_index < len(image_paths)
-    ):
-        selected_character = candidates[
-            clicked_index
-        ]
-
-        st.session_state[selected_guess_key] = (
-            selected_character["id"]
-        )
-
-        # Clear the previous click result.
-        st.session_state[board_version_key] = (
-            board_version + 1
-        )
-
-        st.rerun(scope="fragment")
 
 
 def find_character(character_id):
@@ -546,18 +410,72 @@ def render_guess_lives(lives):
 
 def save_room_session(room_details):
 
-    st.session_state[SESSION_KEY] = {
+    saved_session = {
         "room_code": room_details["room_code"],
         "token": room_details["token"],
-        "player_id": room_details["player_id"],
+        "player_id": str(room_details["player_id"]),
         "player_name": room_details["player_name"],
-        "is_host": room_details["is_host"],
+        "is_host": bool(room_details["is_host"]),
     }
+
+    st.session_state[SESSION_KEY] = saved_session
+
+    try:
+        saved = write_encrypted_cookie(
+            cookie_manager,
+            ROOM_COOKIE_NAME,
+            saved_session,
+        )
+        if not saved:
+            st.warning(
+                "Your room session could not be saved in the browser. "
+                "Please keep this tab open."
+            )
+    except Exception as error:
+        st.warning(f"Could not save room recovery data: {error}")
 
 
 def clear_room_session():
 
     st.session_state.pop(SESSION_KEY, None)
+    delete_cookie(cookie_manager, ROOM_COOKIE_NAME)
+
+
+def restore_room_session():
+    """Restore a saved room only after Supabase validates its player token."""
+    saved_session = read_encrypted_cookie(ROOM_COOKIE_NAME)
+
+    if not isinstance(saved_session, dict):
+        return False
+
+    required = ("room_code", "token", "player_id", "player_name", "is_host")
+    if any(not saved_session.get(field) for field in required):
+        delete_cookie(cookie_manager, ROOM_COOKIE_NAME)
+        return False
+
+    try:
+        room_data = get_player_room(
+            saved_session["room_code"],
+            saved_session["token"],
+        )
+
+        if not room_data:
+            delete_cookie(cookie_manager, ROOM_COOKIE_NAME)
+            return False
+
+        current_player = room_data.get("current_player") or {}
+        if str(current_player.get("id")) != str(saved_session["player_id"]):
+            delete_cookie(cookie_manager, ROOM_COOKIE_NAME)
+            return False
+
+        st.session_state[SESSION_KEY] = saved_session
+        return True
+
+    except Exception as error:
+        # A temporary Supabase/network error must not destroy valid credentials.
+        # Keep the cookie so the next rerun/refresh can retry restoration.
+        st.session_state["faceoff_room_restore_error"] = str(error)
+        return False
 
 
 def show_player_list(players):
@@ -610,10 +528,25 @@ st.divider()
 
 
 # ==================================================
+# RESTORE ROOM AFTER A BROWSER REFRESH
+# ==================================================
+
+if SESSION_KEY not in st.session_state:
+    restore_room_session()
+
+
+# ==================================================
 # CREATE / JOIN
 # ==================================================
 
 if SESSION_KEY not in st.session_state:
+
+    if st.session_state.get("faceoff_room_restore_error"):
+        st.warning(
+            "Your saved room details are still in this browser, but FACE OFF! "
+            "could not reconnect to Supabase just now. Please refresh and try "
+            "again; your room recovery cookie has been kept."
+        )
 
     create_tab, join_tab = st.tabs(
         ["Create a Room", "Join a Room"]
